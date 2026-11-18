@@ -277,7 +277,8 @@ def test_prompt_gives_the_real_office_hours_so_the_model_need_not_invent_them(ds
     from agent import build_instructions
 
     prompt = build_instructions(ds)
-    assert "8:00 a.m. to 4:30 p.m." in prompt and "12:00 p.m. to 1:00 p.m." in prompt
+    assert "8:00 a.m. to 5:00 p.m." in prompt
+    assert "4:30" not in prompt and "lunch" not in prompt
     assert "escalate_to_human" in prompt
 
 

@@ -28,6 +28,7 @@ from livekit.plugins import ai_coustics, elevenlabs, google
 import people
 from calllog import CallLog
 from dataset import Dataset, Target
+from hours import office_status
 from rules import Outcome, resolve, rule_index
 from speech import speakable
 from store import load_dataset
@@ -446,6 +447,16 @@ async def my_agent(ctx: JobContext):
 
     await ctx.connect()
     await start_call_log(ctx, receptionist)
+
+    # Closed (outside hours or a holiday): play the client's exact message and end the call.
+    closed_message = ds.setting("closed_message")
+    status = office_status(ds)
+    if receptionist.log and not status.open and closed_message:
+        logger.info("office closed (%s); playing the closed message", status.reason)
+        await session.say(closed_message, allow_interruptions=False)
+        receptionist._note("ended")
+        await hang_up()
+        return
 
     # The greeting is the client's exact wording, so it is spoken, not generated.
     await session.say(ds.setting("greeting"), allow_interruptions=False)

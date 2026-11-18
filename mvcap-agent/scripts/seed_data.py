@@ -703,10 +703,50 @@ STATUS_UPDATES = [
 ]
 
 # ---------------------------------------------------------------- settings
+HOLIDAYS = [
+    {"date": d, "name": n}
+    for d, n in [
+        ("2026-01-01", "New Year's Day"),
+        ("2026-01-19", "Martin Luther King Jr. Day"),
+        ("2026-02-16", "Presidents' Day"),
+        ("2026-05-25", "Memorial Day"),
+        ("2026-06-19", "Juneteenth"),
+        ("2026-07-03", "Independence Day (observed)"),
+        ("2026-09-07", "Labor Day"),
+        ("2026-10-12", "Columbus Day"),
+        ("2026-11-11", "Veterans Day"),
+        ("2026-11-26", "Thanksgiving Day"),
+        ("2026-12-25", "Christmas Day"),
+        ("2027-01-01", "New Year's Day"),
+        ("2027-01-18", "Martin Luther King Jr. Day"),
+        ("2027-02-15", "Presidents' Day"),
+        ("2027-05-31", "Memorial Day"),
+        ("2027-06-18", "Juneteenth (observed)"),
+        ("2027-07-05", "Independence Day (observed)"),
+        ("2027-09-06", "Labor Day"),
+        ("2027-10-11", "Columbus Day"),
+        ("2027-11-11", "Veterans Day"),
+        ("2027-11-25", "Thanksgiving Day"),
+        ("2027-12-24", "Christmas Day (observed)"),
+        ("2027-12-31", "New Year's Day (observed)"),
+        ("2028-01-17", "Martin Luther King Jr. Day"),
+        ("2028-02-21", "Presidents' Day"),
+        ("2028-05-29", "Memorial Day"),
+        ("2028-06-19", "Juneteenth"),
+        ("2028-07-04", "Independence Day"),
+        ("2028-09-04", "Labor Day"),
+        ("2028-10-09", "Columbus Day"),
+        ("2028-11-10", "Veterans Day (observed)"),
+        ("2028-11-23", "Thanksgiving Day"),
+        ("2028-12-25", "Christmas Day"),
+    ]
+]
+
 SETTINGS = {
     "greeting": (
-        "Thank you for calling Miami Valley Community Action Partnership. How may I help you?",
-        "Script greeting without the agent-name blank. CONFIRM final wording with client.",
+        "Hello. Thank you for calling Miami Valley Community Action Partnership. This is Brittney. "
+        "How may I help you?",
+        "Client's exact greeting (2026-11-18)",
     ),
     "voicemail_note": (
         "If they are unable to take your call, please leave a detailed voice message.",
@@ -751,9 +791,9 @@ SETTINGS = {
         "target. Leave empty in production",
     ),
     "office_hours_statement": (
-        "Hours of operation are Monday through Friday, 8:00 a.m. to 4:30 p.m., closed for lunch from "
-        "12:00 p.m. to 1:00 p.m. Offices are closed for holidays. Visiting hours vary by location.",
-        "Script wording, spoken by the model only when a caller asks about hours",
+        "Hours of operation are Monday through Friday, 8:00 a.m. to 5:00 p.m. Offices are closed for "
+        "holidays. Visiting hours vary by location.",
+        "Spoken by the model only when a caller asks about hours. Keep in step with office_hours",
     ),
     "goodbye_message": (
         "Thank you for calling Miami Valley Community Action Partnership. Goodbye.",
@@ -764,9 +804,19 @@ SETTINGS = {
         {
             "days": "Mon-Fri",
             "open": "08:00",
-            "close": "16:30",
-            "lunch_closed": ["12:00", "13:00"],
+            "close": "17:00",
         },
-        "Closed for holidays. After-hours behavior is PENDING CLIENT.",
+        "Open from open (inclusive) to close (exclusive), in the timezone setting. Outside these "
+        "hours, and on any date in holidays, the agent plays closed_message and ends the call",
+    ),
+    "closed_message": (
+        "Hello. Thank you for calling Miami Valley Community Action Partnership. Currently our office "
+        "is closed and please call back during working hours.",
+        "Client's exact wording (2026-11-18). Played when the office is closed, then the call ends",
+    ),
+    "holidays": (
+        HOLIDAYS,
+        "Dates the office is closed, as {date, name}. The 11 US federal holidays for 2026-2028 "
+        "(weekend holidays on the Friday or Monday they are observed). Add MVCAP's own closure dates here",
     ),
 }
