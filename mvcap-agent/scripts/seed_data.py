@@ -767,12 +767,13 @@ SETTINGS = {
         "PENDING CLIENT: spoken when a transfer fails",
     ),
     "human_fallback_number": (
-        None,
-        "PENDING CLIENT: E.164 number that rings a human, e.g. +19375551234",
+        "+19012456492",
+        "Third-party human answering service (client, 2026-11-19). Rung when the AI can't help "
+        "and when a transfer fails",
     ),
     "pbx_main_number": (
-        None,
-        "PENDING CLIENT: main office number in E.164. Extension transfers dial this number, "
+        "+19373415000",
+        "MVCAP office (client, 2026-11-19). Extension transfers dial this number, "
         "wait pbx_dtmf_pause_seconds, then send the extension as keypad tones",
     ),
     "pbx_dtmf_pause_seconds": (
