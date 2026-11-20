@@ -157,7 +157,7 @@ def test_status_update_is_not_repeated_on_the_answer_turn(ds):
 # ---------------------------------------------------------------- directory
 def test_find_by_preferred_name(ds):
     [match] = people.search(ds, "Val Bolen")
-    assert match.target == Target("extension", "139")
+    assert match.target == Target("extension", "198")
 
 
 def test_find_by_legal_first_name_and_last_name(ds):

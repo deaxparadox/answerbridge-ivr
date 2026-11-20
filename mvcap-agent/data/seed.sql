@@ -161,11 +161,11 @@ insert into public.directory (last_name, first_legal, first_preferred, title, ex
   ('Adams', 'Candis', 'Candis', 'Human Resources Assistant', null, null, false, null),
   ('Aubrey', 'Jaykeela', 'Jaykeela', 'WHS Intake Specialist', '215', null, false, null),
   ('Austin', 'Amanda', 'Amanda', 'WHS Scheduler', '212', null, false, null),
-  ('Bolen', 'Valeria', 'Val', 'Emergency Services Director', '139', null, false, null),
+  ('Bolen', 'Valeria', 'Val', 'Emergency Services Director', '198', null, false, null),
   ('Bourne', 'Gene', 'Gene', 'WHS QCI Inspector', '211', null, false, null),
   ('Branham', 'Justin', 'Justin', 'Utility Assistance Specialist', '123', null, false, null),
   ('Branson', 'Luther', 'Frank', 'WHS QCI Inspector', '217', null, false, null),
-  ('Byam', 'Maureen', 'Maureen', 'PRC Support Specialist', '156', null, false, null),
+  ('Byam', 'Maureen', 'Maureen', 'PRC Support Specialist', '198', null, false, null),
   ('Caler', 'Cherokee', 'Tammy', 'Hqs Jr. Occupancy Inspector', '508', null, false, null),
   ('Campbell', 'Megan', 'Megan', 'Darke County Director', '609', null, false, null),
   ('Caron', 'Janelle', 'Janelle', 'Preble County Director', '504', null, false, null),
@@ -173,7 +173,7 @@ insert into public.directory (last_name, first_legal, first_preferred, title, ex
   ('Christian', 'Caroline', 'Caroline', 'Financial & Housing Counseling Assistant', '172', null, false, null),
   ('Cooper', 'Edward', 'Eddie', 'Weatherization and Housing Services Director', '209', null, false, null),
   ('Cydrus', 'Steven', 'Ben', 'WHS Energy Auditor', '234', null, false, null),
-  ('Davis', 'Tiffany', 'Tiffany', 'PRC Program Specialist', '149', null, false, null),
+  ('Davis', 'Tiffany', 'Tiffany', 'PRC Program Specialist', '198', null, false, null),
   ('Day', 'Milford', 'Mick', 'WHS Crew Leader', '226', null, false, null),
   ('Denning', 'Conner', 'Conner', 'WHS Technician', '226', null, false, null),
   ('Donnelly', 'Deborah', 'Deb', 'Vice President & CFO', '157', null, false, null),
@@ -195,9 +195,9 @@ insert into public.directory (last_name, first_legal, first_preferred, title, ex
   ('Griffith', 'Courtney', 'Courtney', 'Domestic Violence Services Director', null, '+19374225589', false, null),
   ('Hall', 'Michael', 'Mike', 'WHS Technician', '226', null, false, null),
   ('Harris', 'Amos', 'Amos', 'WHS Field Supervisor', '219', null, false, null),
-  ('Henry', 'Elfreda', 'Elfreda', 'Emergency Services Program Specialist', '173', null, false, null),
+  ('Henry', 'Elfreda', 'Elfreda', 'Emergency Services Program Specialist', '198', null, false, null),
   ('Hewitt', 'Terry', 'Terry', 'Van Driver – Preble Co', '501', null, false, null),
-  ('Howard', 'Rena', 'Rena', 'PRC Program Specialist', '176', null, false, null),
+  ('Howard', 'Rena', 'Rena', 'PRC Program Specialist', '198', null, false, null),
   ('Hunter', 'Angel', 'Angel', 'WHS Intake Specialist', '231', null, false, null),
   ('Inman', 'Stacy', 'Stacy', 'Utility Assistance Specialist', '605', null, false, null),
   ('Israel', 'Neziah', 'Neziah', 'WHS Crew Leader', '226', null, false, null),
@@ -219,7 +219,7 @@ insert into public.directory (last_name, first_legal, first_preferred, title, ex
   ('Moody', 'Rhonda', 'Rhonda', 'Utility Assistance Manager', '117', null, false, null),
   ('Morrow', 'Cindy', 'Cindy', 'WHS Program Operations Specialist', '122', null, false, null),
   ('Moser', 'Monte', 'Monte', 'Utility Assistance Specialist', '115', null, false, null),
-  ('Murdock', 'April', 'April', 'Emergency Services Program Specialist', '150', null, false, null),
+  ('Murdock', 'April', 'April', 'Emergency Services Program Specialist', '198', null, false, null),
   ('O''Donoghue Ly', 'Kathleen', 'Katie', 'Vice President & COO', '157', null, false, null),
   ('Parrish', 'Andrew', 'Andrew', 'WHS Technician', '226', null, false, null),
   ('Perdue', 'Deneem', 'Deneem', 'Utility Assistance Specialist', '109', null, false, null),
@@ -227,12 +227,12 @@ insert into public.directory (last_name, first_legal, first_preferred, title, ex
   ('Pleasant', 'Caseam', 'Caseam', 'Payroll/Accts Payable Manager', '187', null, false, null),
   ('Porter', 'Jillian', 'Jillian', 'Senior Emergency Program Specialist', '505', null, false, null),
   ('Porter', 'Josclyn', 'Josie', 'Office Assistant', '501', null, false, null),
-  ('Ramos', 'Susanna', 'Susanna', 'Emergency Services Program Specialist', '170', null, false, null),
+  ('Ramos', 'Susanna', 'Susanna', 'Emergency Services Program Specialist', '198', null, false, null),
   ('Reeves', 'Kevin', 'Kevin', 'Grants and Compliance Manager', '171', null, false, null),
   ('Rish', 'Victoria', 'Vicki', 'Financial and Housing Counseling Director', '182', null, false, null),
   ('Robbins', 'Amanda', 'Amanda', 'WHS Intake Specialist', '237', null, false, null),
   ('Robinson', 'Brent', 'Brent', 'County Director', '409', null, false, null),
-  ('Robinson', 'Donna', 'Donna', 'PRC', null, null, false, null),
+  ('Robinson', 'Donna', 'Donna', 'PRC', '198', null, false, null),
   ('Rockwell', 'Virgil', 'Virgil', 'Utility Assistance Specialist', '408', null, false, null),
   ('Rodgers', 'Matthew', 'Matthew', 'WHS Technician', '226', null, false, null),
   ('Roper', 'Linda', 'Linda', 'WHS Intake Specialist', '233', null, false, null),
@@ -260,7 +260,7 @@ insert into public.directory (last_name, first_legal, first_preferred, title, ex
   ('Wilcoxson', 'Kol', 'Kol', 'WHS Technician', '226', null, false, null),
   ('Wood', 'Nathana', 'Nathana', 'Utility Assistance Specialist', '116', null, false, null),
   ('Young', 'Keianna', 'Keianna', 'Human Resources Manager', '157', null, false, null),
-  ('Young', 'MarQuetta', 'MarQuetta', 'PRC Program Specialist', '126', null, false, null)
+  ('Young', 'MarQuetta', 'MarQuetta', 'PRC Program Specialist', '198', null, false, null)
 on conflict do nothing;
 
 insert into public.status_updates (update_date, text, applies_to, active, notes) values
@@ -286,5 +286,5 @@ insert into public.settings (key, value, notes) values
   ('timezone', '"America/New_York"'::jsonb, null),
   ('office_hours', '{"days": "Mon-Fri", "open": "08:00", "close": "17:00"}'::jsonb, 'Open from open (inclusive) to close (exclusive), in the timezone setting. Outside these hours, and on any date in holidays, the agent plays closed_message and ends the call'),
   ('closed_message', '"Hello. Thank you for calling Miami Valley Community Action Partnership. Currently our office is closed and please call back during working hours."'::jsonb, 'Client''s exact wording (2026-11-18). Played when the office is closed, then the call ends'),
-  ('holidays', '[{"date": "2026-01-01", "name": "New Year''s Day"}, {"date": "2026-01-19", "name": "Martin Luther King Jr. Day"}, {"date": "2026-02-16", "name": "Presidents'' Day"}, {"date": "2026-05-25", "name": "Memorial Day"}, {"date": "2026-06-19", "name": "Juneteenth"}, {"date": "2026-07-03", "name": "Independence Day (observed)"}, {"date": "2026-09-07", "name": "Labor Day"}, {"date": "2026-10-12", "name": "Columbus Day"}, {"date": "2026-11-11", "name": "Veterans Day"}, {"date": "2026-11-26", "name": "Thanksgiving Day"}, {"date": "2026-12-25", "name": "Christmas Day"}, {"date": "2027-01-01", "name": "New Year''s Day"}, {"date": "2027-01-18", "name": "Martin Luther King Jr. Day"}, {"date": "2027-02-15", "name": "Presidents'' Day"}, {"date": "2027-05-31", "name": "Memorial Day"}, {"date": "2027-06-18", "name": "Juneteenth (observed)"}, {"date": "2027-07-05", "name": "Independence Day (observed)"}, {"date": "2027-09-06", "name": "Labor Day"}, {"date": "2027-10-11", "name": "Columbus Day"}, {"date": "2027-11-11", "name": "Veterans Day"}, {"date": "2027-11-25", "name": "Thanksgiving Day"}, {"date": "2027-12-24", "name": "Christmas Day (observed)"}, {"date": "2027-12-31", "name": "New Year''s Day (observed)"}, {"date": "2028-01-17", "name": "Martin Luther King Jr. Day"}, {"date": "2028-02-21", "name": "Presidents'' Day"}, {"date": "2028-05-29", "name": "Memorial Day"}, {"date": "2028-06-19", "name": "Juneteenth"}, {"date": "2028-07-04", "name": "Independence Day"}, {"date": "2028-09-04", "name": "Labor Day"}, {"date": "2028-10-09", "name": "Columbus Day"}, {"date": "2028-11-10", "name": "Veterans Day (observed)"}, {"date": "2028-11-23", "name": "Thanksgiving Day"}, {"date": "2028-12-25", "name": "Christmas Day"}]'::jsonb, 'Dates the office is closed, as {date, name}. The 11 US federal holidays for 2026-2028 (weekend holidays on the Friday or Monday they are observed). Add MVCAP''s own closure dates here')
+  ('holidays', '[{"date": "2026-01-01", "name": "New Year''s Day"}, {"date": "2026-01-19", "name": "Martin Luther King Jr. Day"}, {"date": "2026-02-16", "name": "Presidents'' Day"}, {"date": "2026-05-25", "name": "Memorial Day"}, {"date": "2026-06-19", "name": "Juneteenth"}, {"date": "2026-07-03", "name": "Independence Day (observed)"}, {"date": "2026-09-07", "name": "Labor Day"}, {"date": "2026-10-12", "name": "Columbus Day"}, {"date": "2026-11-11", "name": "Veterans Day"}, {"date": "2026-11-26", "name": "Thanksgiving Day"}, {"date": "2026-11-27", "name": "Day after Thanksgiving"}, {"date": "2026-12-24", "name": "Christmas Eve"}, {"date": "2026-12-25", "name": "Christmas Day"}, {"date": "2027-01-01", "name": "New Year''s Day"}, {"date": "2027-01-18", "name": "Martin Luther King Jr. Day"}, {"date": "2027-02-15", "name": "Presidents'' Day"}, {"date": "2027-05-31", "name": "Memorial Day"}, {"date": "2027-06-18", "name": "Juneteenth (observed)"}, {"date": "2027-07-05", "name": "Independence Day (observed)"}, {"date": "2027-09-06", "name": "Labor Day"}, {"date": "2027-10-11", "name": "Columbus Day"}, {"date": "2027-11-11", "name": "Veterans Day"}, {"date": "2027-11-25", "name": "Thanksgiving Day"}, {"date": "2027-12-24", "name": "Christmas Day (observed)"}, {"date": "2027-12-31", "name": "New Year''s Day (observed)"}, {"date": "2028-01-17", "name": "Martin Luther King Jr. Day"}, {"date": "2028-02-21", "name": "Presidents'' Day"}, {"date": "2028-05-29", "name": "Memorial Day"}, {"date": "2028-06-19", "name": "Juneteenth"}, {"date": "2028-07-04", "name": "Independence Day"}, {"date": "2028-09-04", "name": "Labor Day"}, {"date": "2028-10-09", "name": "Columbus Day"}, {"date": "2028-11-10", "name": "Veterans Day (observed)"}, {"date": "2028-11-23", "name": "Thanksgiving Day"}, {"date": "2028-12-25", "name": "Christmas Day"}]'::jsonb, 'Dates the office is closed, as {date, name}. The US federal holidays for 2026-2028 (weekend holidays on the Friday or Monday they are observed), plus MVCAP''s own closures (day after Thanksgiving and Christmas Eve 2026, per the client 2026-11-20)')
 on conflict do nothing;
