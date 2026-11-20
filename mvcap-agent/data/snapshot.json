@@ -2008,7 +2008,7 @@
    "first_legal": "Valeria",
    "first_preferred": "Val",
    "title": "Emergency Services Director",
-   "extension": "139",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -2056,7 +2056,7 @@
    "first_legal": "Maureen",
    "first_preferred": "Maureen",
    "title": "PRC Support Specialist",
-   "extension": "156",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -2152,7 +2152,7 @@
    "first_legal": "Tiffany",
    "first_preferred": "Tiffany",
    "title": "PRC Program Specialist",
-   "extension": "149",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -2416,7 +2416,7 @@
    "first_legal": "Elfreda",
    "first_preferred": "Elfreda",
    "title": "Emergency Services Program Specialist",
-   "extension": "173",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -2440,7 +2440,7 @@
    "first_legal": "Rena",
    "first_preferred": "Rena",
    "title": "PRC Program Specialist",
-   "extension": "176",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -2704,7 +2704,7 @@
    "first_legal": "April",
    "first_preferred": "April",
    "title": "Emergency Services Program Specialist",
-   "extension": "150",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -2800,7 +2800,7 @@
    "first_legal": "Susanna",
    "first_preferred": "Susanna",
    "title": "Emergency Services Program Specialist",
-   "extension": "170",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -2860,7 +2860,7 @@
    "first_legal": "Donna",
    "first_preferred": "Donna",
    "title": "PRC",
-   "extension": null,
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -3196,7 +3196,7 @@
    "first_legal": "MarQuetta",
    "first_preferred": "MarQuetta",
    "title": "PRC Program Specialist",
-   "extension": "126",
+   "extension": "198",
    "direct_phone": null,
    "internal_only": false,
    "notes": null,
@@ -3367,6 +3367,14 @@
      "name": "Thanksgiving Day"
     },
     {
+     "date": "2026-11-27",
+     "name": "Day after Thanksgiving"
+    },
+    {
+     "date": "2026-12-24",
+     "name": "Christmas Eve"
+    },
+    {
      "date": "2026-12-25",
      "name": "Christmas Day"
     },
@@ -3459,7 +3467,7 @@
      "name": "Christmas Day"
     }
    ],
-   "notes": "Dates the office is closed, as {date, name}. The 11 US federal holidays for 2026-2028 (weekend holidays on the Friday or Monday they are observed). Add MVCAP's own closure dates here"
+   "notes": "Dates the office is closed, as {date, name}. The US federal holidays for 2026-2028 (weekend holidays on the Friday or Monday they are observed), plus MVCAP's own closures (day after Thanksgiving and Christmas Eve 2026, per the client 2026-11-20)"
   }
  ]
 }

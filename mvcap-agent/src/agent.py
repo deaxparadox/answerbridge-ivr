@@ -209,17 +209,26 @@ class Receptionist(Agent):
         result = await transfer_call(self.ds, target)
         if result.ok:
             self._note(outcome, target)
+            self._stop_listening(result)
         else:
             self._note("transfer_failed", target)
             await self._fail_over(result.reason)
+
+    def _stop_listening(self, result) -> None:
+        """After a bridge the agent stays in the room but must stop hearing and answering."""
+        if result.bridged:
+            self.session.shutdown(drain=False)
 
     async def _fail_over(self, reason: str | None) -> None:
         """A transfer failed: try a human, otherwise say so and end the call."""
         logger.error("transfer failed (%s); failing over", reason)
         human = self.ds.setting("human_fallback_number")
-        if human and (await transfer_call(self.ds, Target("phone", human))).ok:
-            self._note("escalated", Target("phone", human))
-            return
+        if human:
+            result = await transfer_call(self.ds, Target("phone", human))
+            if result.ok:
+                self._note("escalated", Target("phone", human))
+                self._stop_listening(result)
+                return
         await self._say([self.ds.setting("transfer_failed_message", "")])
         await hang_up()
 

@@ -716,6 +716,8 @@ HOLIDAYS = [
         ("2026-10-12", "Columbus Day"),
         ("2026-11-11", "Veterans Day"),
         ("2026-11-26", "Thanksgiving Day"),
+        ("2026-11-27", "Day after Thanksgiving"),
+        ("2026-12-24", "Christmas Eve"),
         ("2026-12-25", "Christmas Day"),
         ("2027-01-01", "New Year's Day"),
         ("2027-01-18", "Martin Luther King Jr. Day"),
@@ -817,7 +819,8 @@ SETTINGS = {
     ),
     "holidays": (
         HOLIDAYS,
-        "Dates the office is closed, as {date, name}. The 11 US federal holidays for 2026-2028 "
-        "(weekend holidays on the Friday or Monday they are observed). Add MVCAP's own closure dates here",
+        "Dates the office is closed, as {date, name}. The US federal holidays for 2026-2028 "
+        "(weekend holidays on the Friday or Monday they are observed), plus MVCAP's own closures "
+        "(day after Thanksgiving and Christmas Eve 2026, per the client 2026-11-20)",
     ),
 }

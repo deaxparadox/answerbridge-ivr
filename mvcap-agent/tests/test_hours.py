@@ -52,12 +52,12 @@ def test_observed_holiday_is_closed(ds):
 
 
 def test_day_after_a_holiday_is_open(ds):
-    assert is_open(ds, at(2026, 11, 27, 10))
+    assert is_open(ds, at(2026, 11, 30, 10))
 
 
-def test_eleven_federal_holidays_are_listed_for_each_of_three_years(ds):
+def test_holiday_list_covers_2026_to_2028(ds):
     # 2028's New Year's Day is observed on 2027-12-31, so it is listed under 2027.
-    assert len(ds.setting("holidays")) == 33
+    assert len(ds.setting("holidays")) == 35
 
 
 def test_time_is_read_in_eastern_not_utc(ds):

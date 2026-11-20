@@ -32,6 +32,7 @@ class TransferResult:
     ok: bool
     dry_run: bool = False
     reason: str | None = None
+    bridged: bool = False  # the agent stays in the room until a phone leg hangs up
 
 
 def dial_plan(ds: Dataset, target: Target) -> tuple[str, str | None] | None:
@@ -75,6 +76,24 @@ def _sip_participant() -> rtc.RemoteParticipant | None:
         if participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP:
             return participant
     return None
+
+
+def _end_room_when_a_leg_leaves() -> None:
+    """After a bridge the two phone legs share the room with nobody to close it. Deleting the room
+    as soon as either leg hangs up stops the other leg lingering in silence (and the call
+    running long in LiveKit). The agent stays joined, silent, only to do this."""
+    ctx = get_job_context()
+    tasks: set[asyncio.Future] = set()  # keeps the task alive until it finishes
+
+    def on_left(participant: rtc.RemoteParticipant) -> None:
+        if participant.kind != rtc.ParticipantKind.PARTICIPANT_KIND_SIP:
+            return
+        logger.info("bridged call: %s hung up; ending the room", participant.identity)
+        task = asyncio.ensure_future(ctx.delete_room())
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+    ctx.room.on("participant_disconnected", on_left)
 
 
 async def _wait_for_tones(identity: str, seconds: float) -> None:
@@ -166,9 +185,8 @@ async def _bridge(
         pause = tones.count("w") / HALF_SECOND_PAUSES_PER_SECOND
         await _wait_for_tones(identity, pause + TONES_GRACE_SECONDS)
     logger.info("bridge transfer: transferred the caller to %s (%s)", target, number)
-    # The agent leaves; the caller and the dialed leg stay connected in the room.
-    ctx.shutdown(reason="transferred")
-    return TransferResult(True)
+    _end_room_when_a_leg_leaves()
+    return TransferResult(True, bridged=True)
 
 
 async def transfer_call(ds: Dataset, target: Target) -> TransferResult:
