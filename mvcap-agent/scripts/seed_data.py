@@ -769,6 +769,21 @@ SETTINGS = {
         "a team member.",
         "PENDING CLIENT: spoken when escalating to a human",
     ),
+    "keyword_reprompt_message": (
+        "I'm sorry, I didn't catch that. I can help with many things. Please say a keyword, such as "
+        "utility assistance.",
+        "Client call 3 (2026-11-23): spoken instead of sending the caller to a human, up to "
+        "human_reprompt_limit times; wording is ours, confirm with the client",
+    ),
+    "directory_reprompt_message": (
+        "Please say the staff's first name and/or last name in order to transfer to the right person.",
+        "Client's exact wording (call 3, 2026-11-23). Repeated, never a human, when a name is not found",
+    ),
+    "human_reprompt_limit": (
+        1,
+        "How many times a caller who asks for a human or isn't understood is asked for a keyword "
+        "before being transferred to the human fallback number",
+    ),
     "transfer_failed_message": (
         "I'm sorry, I wasn't able to complete that transfer. Please visit "
         f"{SITE}, or call {HELPLINK_211}.",
