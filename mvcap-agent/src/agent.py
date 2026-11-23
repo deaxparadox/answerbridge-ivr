@@ -32,7 +32,7 @@ from hours import office_status
 from rules import Outcome, resolve, rule_index
 from speech import speakable
 from store import load_dataset
-from transfer import hang_up, transfer_call
+from transfer import end_room, hang_up, transfer_call
 
 logger = logging.getLogger("agent")
 
@@ -250,6 +250,7 @@ class Receptionist(Agent):
         if result.ok:
             self._note(outcome, target)
             self._stop_listening(result)
+            await self._close_after_blind(result)
         else:
             self._note("transfer_failed", target)
             await self._fail_over(result.reason)
@@ -258,6 +259,12 @@ class Receptionist(Agent):
         """After a bridge the agent stays in the room but must stop hearing and answering."""
         if result.bridged:
             self.session.shutdown(drain=False)
+
+    async def _close_after_blind(self, result) -> None:
+        """A blind transfer leaves nobody but the agent in the room: end it now. The outcome has been
+        noted by the caller before this runs, because deleting the room starts the shutdown."""
+        if result.blind and not result.dry_run:
+            await end_room()
 
     async def _fail_over(self, reason: str | None) -> None:
         """A transfer failed: try a human, otherwise say so and end the call."""
@@ -268,6 +275,7 @@ class Receptionist(Agent):
             if result.ok:
                 self._note("escalated", Target("phone", human))
                 self._stop_listening(result)
+                await self._close_after_blind(result)
                 return
         await self._say([self.ds.setting("transfer_failed_message", "")])
         await hang_up()
