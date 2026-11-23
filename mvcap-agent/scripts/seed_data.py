@@ -610,6 +610,12 @@ aliases(
     "LIHEAP",
     "PIPP",
     "Percentage of Income Payment Plan",
+    # How speech recognition tends to write LIHEAP and PIPP when a caller says them.
+    "Lie Heap",
+    "Lye Heap",
+    "Lie Heep",
+    "Pip",
+    "Pippa",
 )
 br(
     "Utility Assistance",

@@ -355,3 +355,36 @@ def test_refer_address_carries_extension_as_post_dial_digits():
     assert refer_uri(ds, Target("extension", "157")) == "tel:+15555550100;postd=ppp157"
     assert refer_uri(ds, Target("phone", "+19375550123")) == "tel:+19375550123"
     assert refer_uri(_plan_ds(), Target("extension", "157")) is None
+
+
+# ---------------------------------------------------------------- misheard keywords
+@pytest.mark.parametrize(
+    "heard", ["Lie Heap", "lie heap", "Lye Heap", "lie-heap", "Pip", "Pippa", "pipp"]
+)
+def test_misheard_utility_words_reach_utility_assistance(ds, heard):
+    out = resolve(ds, heard)
+    assert out.status == "need_answer" and out.rule == "Utility Assistance"
+
+
+def test_misheard_utility_word_completes_the_flow(ds):
+    assert resolve(ds, "Lie Heap", "yes").target == Target("extension", "821")
+
+
+def test_a_spoken_slip_resolves_without_an_alias_row(ds):
+    """Not in the data at all ("Lyheap"), but one clear match: it must not be 'unknown'."""
+    assert resolve(ds, "Lyheap").rule == "Utility Assistance"
+
+
+@pytest.mark.parametrize("word", ["pizza", "xyz", "fax"])
+def test_unrelated_and_too_short_words_do_not_fuzzy_match(ds, word):
+    assert ds.fuzzy_keyword(word) is None
+
+
+def test_close_names_for_different_rules_are_not_guessed(ds):
+    """Darke County and Greene County are different rules; a vague name must not pick one."""
+    assert ds.fuzzy_keyword("county") is None
+
+
+def test_exact_keyword_is_never_overridden_by_fuzzy_matching(ds):
+    assert resolve(ds, "PIPP").rule == "Utility Assistance"
+    assert resolve(ds, "PRC").rule == "Prevention, Retention and Contingency"

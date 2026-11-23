@@ -98,7 +98,12 @@ def build_tts():
     return inference.TTS(model=INFERENCE_TTS, voice=INFERENCE_VOICE)
 
 
-STT_KEYTERM_LIMIT = 100  # unverified provider limit: confirm on a live call
+STT_KEYTERM_LIMIT = int(
+    os.environ.get("MVCAP_STT_KEYTERM_LIMIT", "100")
+)  # unverified provider limit: confirm on a live call
+STT_KEYWORD_SHARE = (
+    60  # of those, at most this many go to keywords; staff names fill the rest
+)
 
 
 def build_instructions(ds: Dataset) -> str:
@@ -165,13 +170,28 @@ def build_instructions(ds: Dataset) -> str:
 
 
 def stt_keyterms(ds: Dataset) -> list[str]:
+    """Words the speech recognizer must get right: program names first, then staff names.
+
+    Every keyword and alias is a candidate, since a misheard one sends the caller to the wrong
+    place. Acronyms go first (LIHEAP, PIPP, VASH are what it mangles most); plain words like
+    "Food" are already recognized well.
+    """
     terms = ["MVCAP", "HEAP", "PIPP", "PRC", "Weatherization", "Homefull", "Oberer"]
     seen = {t.lower() for t in terms}
+
+    def add(term: str | None, limit: int) -> None:
+        if term and term.lower() not in seen and len(terms) < limit:
+            seen.add(term.lower())
+            terms.append(term)
+
+    names = [row["keyword"] for row in ds.keywords.values()]
+    acronyms = [n for n in names if any(w.isupper() and len(w) > 1 for w in n.split())]
+    keyword_limit = min(STT_KEYTERM_LIMIT, len(terms) + STT_KEYWORD_SHARE)
+    for name in acronyms + [n for n in names if n not in acronyms]:
+        add(name, keyword_limit)
     for person in ds.directory:
-        for name in (person["last_name"], person.get("first_preferred")):
-            if name and name.lower() not in seen and len(terms) < STT_KEYTERM_LIMIT:
-                seen.add(name.lower())
-                terms.append(name)
+        add(person["last_name"], STT_KEYTERM_LIMIT)
+        add(person.get("first_preferred"), STT_KEYTERM_LIMIT)
     return terms
 
 
