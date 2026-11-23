@@ -765,26 +765,35 @@ SETTINGS = {
         "Spoken before a transfer that has no scripted message",
     ),
     "fallback_message": (
-        "I'm sorry, I wasn't able to help with that request. Let me connect you with "
-        "a team member.",
-        "PENDING CLIENT: spoken when escalating to a human",
+        "I'm sorry I couldn't get that sorted out for you. Let me get a team member on the line who "
+        "can help.",
+        "PENDING CLIENT: spoken when escalating to a human. Reworded 2026-11-23 to sound less "
+        "like a refusal; confirm with the client",
+    ),
+    "keyword_reprompt_lead_ins": (
+        [
+            "I understand.",
+            "I'm happy to help.",
+            "Let's get you to the right place.",
+            "Thanks for bearing with me.",
+            "I want to get this right for you.",
+        ],
+        "A short opener spoken before each repeat of keyword_reprompt_message, in turn, so repeats do "
+        "not sound like a recording. Ours, not the client's; an empty list turns them off",
     ),
     "keyword_reprompt_message": (
-        "I can help with many things right here. Please say a keyword, such as utility assistance.",
-        "Client call 3 (2026-11-23): first push when a caller asks for a human or isn't understood; "
-        "wording is ours, confirm with the client",
-    ),
-    "keyword_reprompt_message_2": (
-        "I can help with utility assistance, weatherization, rental assistance, housing, food and "
-        "applications. Please tell me which one you need, or say what you need in a few words.",
-        "Second push (see keyword_reprompt_message); wording is ours, confirm with the client",
+        "I can help you transfer the call to the correct department. Please say a keyword, such as "
+        "utility assistance.",
+        "Client's exact wording (call 3 feedback, 2026-11-23). Spoken every time a caller asks for a "
+        "human or isn't understood, up to human_reprompt_limit times; a later push without its own "
+        "keyword_reprompt_message_N repeats the last one set",
     ),
     "directory_reprompt_message": (
         "Please say the staff's first name and/or last name in order to transfer to the right person.",
         "Client's exact wording (call 3, 2026-11-23). Repeated, never a human, when a name is not found",
     ),
     "human_reprompt_limit": (
-        2,
+        5,
         "How many times a caller who asks for a human or isn't understood is asked for a keyword "
         "before being transferred to the human fallback number",
     ),
@@ -824,8 +833,9 @@ SETTINGS = {
         "Spoken by the model only when a caller asks about hours. Keep in step with office_hours",
     ),
     "goodbye_message": (
-        "Thank you for calling Miami Valley Community Action Partnership. Goodbye.",
-        "Drafted by us (the script has none). Spoken when the caller is finished. CONFIRM with client.",
+        "Thank you so much for calling Miami Valley Community Action Partnership. Take care.",
+        "Drafted by us (the script has none); warmed 2026-11-23. Spoken when the caller is finished. "
+        "CONFIRM with client.",
     ),
     "timezone": ("America/New_York", None),
     "office_hours": (

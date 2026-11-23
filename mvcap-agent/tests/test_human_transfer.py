@@ -5,10 +5,12 @@ import asyncio
 import pytest
 
 import people
-from agent import Receptionist, build_instructions
+from agent import KEYWORD_LEAD_INS, Receptionist, build_instructions
 from dataset import Target
 from store import load_snapshot
 
+KEYWORD_PROMPT = "I can help you transfer the call to the correct department. Please say a keyword, such as utility assistance."
+LEAD_INS = load_snapshot().setting("keyword_reprompt_lead_ins")
 DIRECTORY_PROMPT = "Please say the staff's first name and/or last name in order to transfer to the right person."
 
 
@@ -64,37 +66,70 @@ def test_first_escalation_asks_for_a_keyword_instead_of_transferring(bot):
     assert "utility assistance" in bot.said[0].lower()
 
 
-def test_the_caller_is_pushed_twice_before_a_human(bot):
-    escalate(bot)
-    escalate(bot)
+def test_asking_for_a_human_is_answered_with_the_clients_sentence_five_times_then_a_human(
+    bot,
+):
+    for _ in range(5):
+        escalate(bot)
     assert bot.moved == []
-    assert len(bot.said) == 2 and bot.said[0] != bot.said[1]
+    assert bot.said == [f"{LEAD_INS[i]} {KEYWORD_PROMPT}" for i in range(5)]
+    assert all(
+        said.endswith(KEYWORD_PROMPT) for said in bot.said
+    )  # the client's sentence, intact
+    assert len({said.split(".")[0] for said in bot.said}) == 5  # five different openers
     escalate(bot)
     assert bot.moved == [human(bot)]
 
 
-def test_the_second_push_names_what_the_agent_can_help_with(bot):
-    escalate(bot)
-    escalate(bot)
-    assert "utility assistance" in bot.said[1].lower()
-    assert "weatherization" in bot.said[1].lower()
+def test_the_wording_does_not_say_everything_is_handled_here():
+    ds = load_snapshot()
+    message = ds.setting("keyword_reprompt_message")
+    assert message == KEYWORD_PROMPT
+    assert "right here" not in message.lower()
+    assert "transfer the call to the correct department" in message
+    assert ds.setting("human_reprompt_limit") == 5
+    assert ds.setting("keyword_reprompt_message_2") is None
 
 
-def test_the_first_push_does_not_claim_the_caller_was_not_heard(bot):
+def test_the_openers_can_be_turned_off_and_leave_the_sentence_alone(bot):
+    bot.ds.settings["keyword_reprompt_lead_ins"] = []
     escalate(bot)
-    assert "didn't catch" not in bot.said[0].lower()
+    escalate(bot)
+    assert bot.said == [KEYWORD_PROMPT, KEYWORD_PROMPT]
+
+
+def test_the_openers_start_over_if_there_are_more_repeats_than_openers(bot):
+    bot.ds.settings["human_reprompt_limit"] = 7
+    for _ in range(7):
+        escalate(bot)
+    assert bot.said[5].startswith(LEAD_INS[0]) and bot.said[6].startswith(LEAD_INS[1])
+
+
+def test_the_openers_are_warm_and_do_not_say_everything_is_handled_here():
+    assert len(LEAD_INS) == 5 and all(LEAD_INS)
+    assert not any("right here" in opener.lower() for opener in LEAD_INS)
 
 
 def test_the_number_of_keyword_prompts_is_a_setting(bot):
-    bot.ds.settings["human_reprompt_limit"] = 3
-    for _ in range(3):
-        escalate(bot)
+    bot.ds.settings["human_reprompt_limit"] = 2
+    escalate(bot)
+    escalate(bot)
     assert bot.moved == []
-    assert (
-        bot.said[2] == bot.said[1]
-    )  # more pushes than messages: the last one is reused
     escalate(bot)
     assert bot.moved == [human(bot)]
+
+
+def test_a_later_push_repeats_the_last_message_that_is_set_not_the_built_in_one(bot):
+    bot.ds.settings["keyword_reprompt_message"] = "First wording."
+    bot.ds.settings["keyword_reprompt_message_2"] = "Second wording."
+    for _ in range(4):
+        escalate(bot)
+    assert bot.said == [
+        f"{LEAD_INS[0]} First wording.",
+        f"{LEAD_INS[1]} Second wording.",
+        f"{LEAD_INS[2]} Second wording.",
+        f"{LEAD_INS[3]} Second wording.",
+    ]
 
 
 def test_a_limit_of_zero_transfers_at_once(bot):
@@ -111,6 +146,7 @@ def test_a_handled_request_gives_the_caller_a_fresh_keyword_prompt(bot):
 
 
 def test_an_unknown_keyword_does_not_reset_the_prompt_count(bot):
+    bot.ds.settings["human_reprompt_limit"] = 2
     escalate(bot)
     request(bot, "zzzz not a keyword")
     escalate(bot)
@@ -179,11 +215,28 @@ def test_the_clients_directory_wording_is_in_the_data():
     assert load_snapshot().setting("directory_reprompt_message") == DIRECTORY_PROMPT
 
 
-def test_the_prompt_no_longer_tells_the_model_to_send_callers_to_a_human_itself():
+def test_the_prompt_treats_a_request_for_a_live_agent_as_not_an_answer():
     text = " ".join(build_instructions(load_snapshot()).split())
     assert "ask one short clarifying question" not in text
-    assert "solve the caller's request yourself" in text
+    assert "route every caller to the right department yourself" in text
+    assert (
+        "Asking for a human, a live agent, an operator or a representative is not an answer"
+        in text
+    )
+    assert "Never offer a person and never say a person is available" in text
+    assert "How you sound" in text
+    assert "Never add to, rephrase or comment on what a tool has just spoken" in text
+    # honest if sincerely asked, but never volunteered
+    assert "sincerely asks whether they are speaking to a real person or an AI" in text
+    assert "tell them honestly" in text
+    assert "never say you are a machine" not in text
+    assert "as many times as the caller keeps asking" in text
     assert "Treat PIPP, HEAP and LIHEAP as utility assistance" in text
+    assert "twice" not in text  # the old two-push rule is gone
+
+
+def test_the_prompt_still_keeps_directory_callers_away_from_a_human():
+    text = " ".join(build_instructions(load_snapshot()).split())
     assert (
         "Never call escalate_to_human for a caller who is trying to reach a staff member"
         in text
@@ -195,13 +248,13 @@ def test_missing_settings_fall_back_to_built_in_wording(bot):
     """Deployed before the migration is pushed: the caller must still hear the prompts."""
     del bot.ds.settings["directory_reprompt_message"]
     del bot.ds.settings["keyword_reprompt_message"]
-    del bot.ds.settings["keyword_reprompt_message_2"]
     del bot.ds.settings["human_reprompt_limit"]
     find(bot, "Zzyzx Qwertyuiop")
     bot._directory_mode = False
-    escalate(bot)
-    escalate(bot)
+    for _ in range(5):
+        escalate(bot)
     assert bot.said[0] == DIRECTORY_PROMPT
-    assert "utility assistance" in bot.said[1].lower()
-    assert "weatherization" in bot.said[2].lower()
+    assert bot.said[1:] == [f"{KEYWORD_LEAD_INS[i]} {KEYWORD_PROMPT}" for i in range(5)]
     assert bot.moved == []
+    escalate(bot)
+    assert bot.moved == [human(bot)]

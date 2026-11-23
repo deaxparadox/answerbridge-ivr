@@ -51,7 +51,7 @@ def test_first_call_asks_for_confirmation_and_does_not_transfer(receptionist):
     transfer_tool(receptionist, person.id)
     assert receptionist.moved == []
     assert receptionist.said[0].startswith(
-        "Do you want to connect with " + person.display
+        "Would you like me to connect you with " + person.display
     )
 
 
@@ -83,5 +83,5 @@ def test_a_reply_about_a_different_person_does_not_carry_over(receptionist):
     transfer_tool(receptionist, other.id)
     assert receptionist.moved == []
     assert receptionist.said[-1].startswith(
-        "Do you want to connect with " + other.display
+        "Would you like me to connect you with " + other.display
     )
