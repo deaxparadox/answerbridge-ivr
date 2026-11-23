@@ -64,17 +64,35 @@ def test_first_escalation_asks_for_a_keyword_instead_of_transferring(bot):
     assert "utility assistance" in bot.said[0].lower()
 
 
-def test_second_escalation_transfers_to_the_human(bot):
+def test_the_caller_is_pushed_twice_before_a_human(bot):
     escalate(bot)
+    escalate(bot)
+    assert bot.moved == []
+    assert len(bot.said) == 2 and bot.said[0] != bot.said[1]
     escalate(bot)
     assert bot.moved == [human(bot)]
 
 
+def test_the_second_push_names_what_the_agent_can_help_with(bot):
+    escalate(bot)
+    escalate(bot)
+    assert "utility assistance" in bot.said[1].lower()
+    assert "weatherization" in bot.said[1].lower()
+
+
+def test_the_first_push_does_not_claim_the_caller_was_not_heard(bot):
+    escalate(bot)
+    assert "didn't catch" not in bot.said[0].lower()
+
+
 def test_the_number_of_keyword_prompts_is_a_setting(bot):
-    bot.ds.settings["human_reprompt_limit"] = 2
-    escalate(bot)
-    escalate(bot)
+    bot.ds.settings["human_reprompt_limit"] = 3
+    for _ in range(3):
+        escalate(bot)
     assert bot.moved == []
+    assert (
+        bot.said[2] == bot.said[1]
+    )  # more pushes than messages: the last one is reused
     escalate(bot)
     assert bot.moved == [human(bot)]
 
@@ -95,6 +113,7 @@ def test_a_handled_request_gives_the_caller_a_fresh_keyword_prompt(bot):
 def test_an_unknown_keyword_does_not_reset_the_prompt_count(bot):
     escalate(bot)
     request(bot, "zzzz not a keyword")
+    escalate(bot)
     escalate(bot)
     assert bot.moved == [human(bot)]
 
@@ -127,14 +146,32 @@ def test_a_found_person_ends_the_directory_loop(bot):
     assert "keyword" in bot.said[-1].lower()
 
 
-def test_a_person_with_no_way_to_transfer_still_reaches_the_human(bot):
+def test_a_person_with_no_way_to_transfer_is_not_sent_to_a_human(bot):
     blocked = next(
         p
         for i, row in enumerate(bot.ds.directory)
         if (p := people.get(bot.ds, row.get("id", i))) and p.target is None
     )
     asyncio.run(Receptionist.transfer_to_person.__wrapped__(bot, Ctx(), blocked.id))
-    assert bot.moved == [human(bot)]
+    assert bot.moved == []
+    assert bot.said == [DIRECTORY_PROMPT]
+    for _ in range(4):
+        escalate(bot)
+    assert bot.moved == []
+
+
+def test_asking_for_directory_assistance_without_a_name_asks_for_the_name(bot):
+    assert asyncio.run(Receptionist.ask_for_staff_name.__wrapped__(bot, Ctx())) is None
+    assert bot.said == [DIRECTORY_PROMPT]
+    assert bot._directory_mode is True
+    escalate(bot)
+    assert bot.moved == []
+
+
+def test_a_no_to_the_confirmed_person_asks_for_the_name(bot):
+    bot._confirming = 1
+    asyncio.run(Receptionist.ask_for_staff_name.__wrapped__(bot, Ctx()))
+    assert bot._confirming is None and bot.said == [DIRECTORY_PROMPT]
 
 
 # ---------------------------------------------------------------- data and prompt
@@ -145,21 +182,26 @@ def test_the_clients_directory_wording_is_in_the_data():
 def test_the_prompt_no_longer_tells_the_model_to_send_callers_to_a_human_itself():
     text = " ".join(build_instructions(load_snapshot()).split())
     assert "ask one short clarifying question" not in text
-    assert "right away" in text
+    assert "solve the caller's request yourself" in text
+    assert "Treat PIPP, HEAP and LIHEAP as utility assistance" in text
     assert (
-        "Never call escalate_to_human for a caller who is trying to reach a named person"
+        "Never call escalate_to_human for a caller who is trying to reach a staff member"
         in text
     )
+    assert "ask_for_staff_name" in text
 
 
 def test_missing_settings_fall_back_to_built_in_wording(bot):
     """Deployed before the migration is pushed: the caller must still hear the prompts."""
     del bot.ds.settings["directory_reprompt_message"]
     del bot.ds.settings["keyword_reprompt_message"]
+    del bot.ds.settings["keyword_reprompt_message_2"]
     del bot.ds.settings["human_reprompt_limit"]
     find(bot, "Zzyzx Qwertyuiop")
     bot._directory_mode = False
     escalate(bot)
+    escalate(bot)
     assert bot.said[0] == DIRECTORY_PROMPT
     assert "utility assistance" in bot.said[1].lower()
+    assert "weatherization" in bot.said[2].lower()
     assert bot.moved == []

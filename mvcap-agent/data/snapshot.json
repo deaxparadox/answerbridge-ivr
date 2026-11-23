@@ -3331,8 +3331,13 @@
   },
   {
    "key": "keyword_reprompt_message",
-   "value": "I'm sorry, I didn't catch that. I can help with many things. Please say a keyword, such as utility assistance.",
-   "notes": "Client call 3 (2026-11-23): spoken instead of sending the caller to a human, up to human_reprompt_limit times; wording is ours, confirm with the client"
+   "value": "I can help with many things right here. Please say a keyword, such as utility assistance.",
+   "notes": "Client call 3 (2026-11-23): first push when a caller asks for a human or isn't understood; wording is ours, confirm with the client"
+  },
+  {
+   "key": "keyword_reprompt_message_2",
+   "value": "I can help with utility assistance, weatherization, rental assistance, housing, food and applications. Please tell me which one you need, or say what you need in a few words.",
+   "notes": "Second push (see keyword_reprompt_message); wording is ours, confirm with the client"
   },
   {
    "key": "directory_reprompt_message",
@@ -3341,7 +3346,7 @@
   },
   {
    "key": "human_reprompt_limit",
-   "value": 1,
+   "value": 2,
    "notes": "How many times a caller who asks for a human or isn't understood is asked for a keyword before being transferred to the human fallback number"
   },
   {

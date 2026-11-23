@@ -99,9 +99,10 @@ def build_tts():
 
 
 # Used when the settings table does not have the wording yet, so a caller never hears silence.
-KEYWORD_REPROMPT = (
-    "I'm sorry, I didn't catch that. I can help with many things. Please say a keyword, such as "
-    "utility assistance."
+KEYWORD_REPROMPTS = (
+    "I can help with many things right here. Please say a keyword, such as utility assistance.",
+    "I can help with utility assistance, weatherization, rental assistance, housing, food and "
+    "applications. Please tell me which one you need, or say what you need in a few words.",
 )
 DIRECTORY_REPROMPT = "Please say the staff's first name and/or last name in order to transfer to the right person."
 
@@ -132,11 +133,13 @@ def build_instructions(ds: Dataset) -> str:
         - If the caller asks for a person by name, call find_person. If it returns one match, call
           transfer_to_person with that id: it asks the caller to confirm the person by name and title
           itself, so never ask that yourself. Stay silent and wait for the answer. If the caller says
-          yes, call transfer_to_person again with the same id. If they say no, ask who they meant, then
-          call find_person again. If it returns several matches, ask the caller which one (use the
-          titles, or ask for a last name). If it returns none, the tool itself asks the caller to say
-          the name again: stay silent, wait, and call find_person again with what they say. Never call
-          escalate_to_human for a caller who is trying to reach a named person.
+          yes, call transfer_to_person again with the same id. If they say no, call ask_for_staff_name.
+          If find_person returns several matches, ask the caller which one (use the titles, or ask for
+          a last name). If it returns none, the tool itself asks the caller to say the name again: stay
+          silent, wait, and call find_person again with what they say.
+        - If the caller wants directory assistance, a staff member or "someone in the office" but has
+          not said a name, call ask_for_staff_name. Never call escalate_to_human for a caller who is
+          trying to reach a staff member: they are only ever asked for the name again.
         - For anything else, choose the closest keyword from the list below and call handle_request
           with that keyword exactly as written. Pick from what the caller said. If they mention several
           needs, handle the most urgent one first.
@@ -146,12 +149,15 @@ def build_instructions(ds: Dataset) -> str:
         - After a tool speaks, do not repeat, summarize or add to what it said. If it reports that the
           call was transferred or ended, say nothing more.
         - If a tool says the message was spoken and the call continues, ask what else the caller needs.
-        - If the request is not something MVCAP does, no keyword fits, you can't tell what the caller
-          needs, or they ask for a human, an agent or an operator, call escalate_to_human right away.
-          Do not list services, suggest programs, or ask your own clarifying question. That tool first
-          asks the caller to say a keyword; if it did, stay silent, wait, and treat their next words as a
-          new request. It only transfers to a person after that has been tried. Never guess a keyword
-          that doesn't fit.
+        - Your goal is to solve the caller's request yourself. Callers often describe a need in
+          everyday words (a shut-off notice, can't pay the electric or gas bill, no heat, behind on rent,
+          need food): match it to the closest keyword and call handle_request. Treat PIPP, HEAP and
+          LIHEAP as utility assistance. Only if no keyword plausibly fits, you can't tell what they need,
+          or they ask for a human, an agent or an operator, call escalate_to_human. Do not list services
+          or ask your own clarifying question: that tool pushes the caller to say what they need,
+          twice, in its own words. If it did, stay silent, wait, and treat their next words as a new
+          request. It only transfers to a person after that has been tried. Never guess a keyword that
+          clearly does not fit.
         - When the caller says they're finished or says goodbye, call end_call, which says goodbye itself.
 
         # Rules you must never break
@@ -367,6 +373,19 @@ class Receptionist(Agent):
         )
 
     @function_tool
+    async def ask_for_staff_name(self, context: RunContext) -> None:
+        """Ask the caller for the staff member's name. Use when the caller wants directory assistance
+        or a staff member but has not given a name, or said no to the person they were asked to
+        confirm. The tool speaks the official wording itself, so then wait silently for the name."""
+        context.disallow_interruptions()
+        self._confirming = None
+        self._directory_mode = True
+        await self._say(
+            [self.ds.setting("directory_reprompt_message", DIRECTORY_REPROMPT)]
+        )
+        return None
+
+    @function_tool
     async def transfer_to_person(
         self, context: RunContext, person_id: int
     ) -> str | None:
@@ -387,8 +406,12 @@ class Receptionist(Agent):
             logger.warning(
                 "%s cannot be transferred: %s", person.display, person.blocked
             )
-            # Nobody to transfer to, so asking for the name again would loop forever.
-            await self._escalate()
+            # The client does not want directory callers sent to a human: keep asking for a name.
+            self._confirming = None
+            self._directory_mode = True
+            await self._say(
+                [self.ds.setting("directory_reprompt_message", DIRECTORY_REPROMPT)]
+            )
             return None
         # A name is easy to mishear, so the caller always confirms the person first. The wording
         # and the order are enforced here: a transfer needs a question, then a reply from the caller.
@@ -408,6 +431,13 @@ class Receptionist(Agent):
         )
         await self._transfer(person.target)
         return None
+
+    def _keyword_reprompt(self, attempt: int) -> str:
+        """The wording for this push: setting `keyword_reprompt_message` for the first, `..._2` for
+        the second and so on; the last built-in one is reused if there are more pushes than messages."""
+        key = "keyword_reprompt_message" + ("" if attempt == 1 else f"_{attempt}")
+        fallback = KEYWORD_REPROMPTS[min(attempt, len(KEYWORD_REPROMPTS)) - 1]
+        return self.ds.setting(key) or fallback
 
     async def _escalate(self) -> None:
         human = self.ds.setting("human_fallback_number")
@@ -434,12 +464,15 @@ class Receptionist(Agent):
                 [self.ds.setting("directory_reprompt_message", DIRECTORY_REPROMPT)]
             )
             return None
-        if self._reprompts < int(self.ds.setting("human_reprompt_limit", 1)):
+        limit = int(self.ds.setting("human_reprompt_limit", len(KEYWORD_REPROMPTS)))
+        if self._reprompts < limit:
             self._reprompts += 1
-            logger.info("escalate_to_human: asking for a keyword (%d)", self._reprompts)
-            await self._say(
-                [self.ds.setting("keyword_reprompt_message", KEYWORD_REPROMPT)]
+            logger.info(
+                "escalate_to_human: pushing the caller to a keyword (%d/%d)",
+                self._reprompts,
+                limit,
             )
+            await self._say([self._keyword_reprompt(self._reprompts)])
             return None
         await self._escalate()
 

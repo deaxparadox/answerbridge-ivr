@@ -770,17 +770,21 @@ SETTINGS = {
         "PENDING CLIENT: spoken when escalating to a human",
     ),
     "keyword_reprompt_message": (
-        "I'm sorry, I didn't catch that. I can help with many things. Please say a keyword, such as "
-        "utility assistance.",
-        "Client call 3 (2026-11-23): spoken instead of sending the caller to a human, up to "
-        "human_reprompt_limit times; wording is ours, confirm with the client",
+        "I can help with many things right here. Please say a keyword, such as utility assistance.",
+        "Client call 3 (2026-11-23): first push when a caller asks for a human or isn't understood; "
+        "wording is ours, confirm with the client",
+    ),
+    "keyword_reprompt_message_2": (
+        "I can help with utility assistance, weatherization, rental assistance, housing, food and "
+        "applications. Please tell me which one you need, or say what you need in a few words.",
+        "Second push (see keyword_reprompt_message); wording is ours, confirm with the client",
     ),
     "directory_reprompt_message": (
         "Please say the staff's first name and/or last name in order to transfer to the right person.",
         "Client's exact wording (call 3, 2026-11-23). Repeated, never a human, when a name is not found",
     ),
     "human_reprompt_limit": (
-        1,
+        2,
         "How many times a caller who asks for a human or isn't understood is asked for a keyword "
         "before being transferred to the human fallback number",
     ),
