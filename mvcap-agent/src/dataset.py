@@ -5,6 +5,7 @@ cache, or the bundled snapshot interchangeably. `Dataset.problems()` is the vali
 that keeps a bad edit from reaching a live call.
 """
 
+import difflib
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -14,8 +15,18 @@ PHONE_RE = re.compile(r"^\+1\d{10}$")
 BRANCH_ACTIONS = {"say_end", "say_transfer", "transfer", "refer", "followup", "goto"}
 KEYWORD_ACTIONS = BRANCH_ACTIONS - {"goto"} | {"alias", "ask"}
 MAX_ALIAS_DEPTH = 5
+FUZZY_CUTOFF = 0.85  # how alike two spoken keywords must be to count as the same one
+FUZZY_MARGIN = (
+    0.05  # the best match must beat the runner-up by this much, or it is ambiguous
+)
+FUZZY_MIN_LENGTH = 4  # shorter keywords ("Fan", "PRC") are too easy to confuse
 
 TABLES = ("keywords", "keyword_branches", "directory", "status_updates", "settings")
+
+
+def squash(text: str) -> str:
+    """Lowercase letters and digits only, so "Lie Heap", "lie-heap" and "LIHEAP" compare as one word."""
+    return "".join(c for c in norm(text) if c.isalnum())
 
 
 def norm(text: str) -> str:
@@ -70,6 +81,39 @@ class Dataset:
 
     def find_keyword(self, name: str) -> dict | None:
         return self.keywords.get(norm(name))
+
+    def fuzzy_keyword(self, name: str) -> dict | None:
+        """The one keyword that sounds like `name`, for speech recognition's spelling slips.
+
+        "Lie Heap" is not a keyword but squashes to almost "LIHEAP". Returns None when nothing is
+        close enough or when two keywords are about equally close, so it never picks between them.
+        """
+        wanted = squash(name)
+        if len(wanted) < FUZZY_MIN_LENGTH:
+            return None
+        scored = sorted(
+            (
+                (
+                    difflib.SequenceMatcher(
+                        None, wanted, squash(row["keyword"])
+                    ).ratio(),
+                    row,
+                )
+                for row in self.keywords.values()
+                if len(squash(row["keyword"])) >= FUZZY_MIN_LENGTH
+            ),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )
+        if not scored or scored[0][0] < FUZZY_CUTOFF:
+            return None
+        if len(scored) > 1 and scored[0][0] - scored[1][0] < FUZZY_MARGIN:
+            # Two names for the same rule are not ambiguous.
+            first, second = scored[0][1], scored[1][1]
+            canon = self.canonical(first["keyword"])
+            if canon is None or canon is not self.canonical(second["keyword"]):
+                return None
+        return scored[0][1]
 
     def canonical(self, name: str) -> dict | None:
         """Follow alias rows to the rule that holds the actual handling."""

@@ -66,6 +66,11 @@ def resolve(
     ds: Dataset, keyword: str, answer: str | None = None, _depth: int = 0
 ) -> Outcome:
     row = ds.find_keyword(keyword)
+    if row is None:
+        # The model sometimes passes the caller's words as heard ("lie heap"); accept a clear match.
+        row = ds.fuzzy_keyword(keyword)
+        if row is not None:
+            keyword = row["keyword"]
     if row is None or _depth > MAX_ALIAS_DEPTH:
         names = [r["keyword"] for r in ds.keywords.values()]
         close = difflib.get_close_matches(keyword, names, n=3, cutoff=0.6)

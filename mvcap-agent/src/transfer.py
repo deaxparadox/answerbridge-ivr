@@ -12,6 +12,7 @@ The `transfer_mode` setting picks how:
 import asyncio
 import logging
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from google.protobuf.duration_pb2 import Duration
@@ -25,6 +26,9 @@ logger = logging.getLogger("transfer")
 RINGING_TIMEOUT_SECONDS = 30
 TONES_GRACE_SECONDS = 4  # extra time for the tones to finish after the pause
 HALF_SECOND_PAUSES_PER_SECOND = 2  # each "w" in a DTMF string pauses 0.5 s
+LEG_VISIBLE_SECONDS = (
+    3  # how long to wait for the answered transfer leg to show up in the room
+)
 
 
 @dataclass
@@ -33,6 +37,9 @@ class TransferResult:
     dry_run: bool = False
     reason: str | None = None
     bridged: bool = False  # the agent stays in the room until a phone leg hangs up
+    blind: bool = (
+        False  # a REFER handed the caller off; the room is now only the agent in it
+    )
 
 
 def dial_plan(ds: Dataset, target: Target) -> tuple[str, str | None] | None:
@@ -78,22 +85,50 @@ def _sip_participant() -> rtc.RemoteParticipant | None:
     return None
 
 
-def _end_room_when_a_leg_leaves() -> None:
+def _end_room_when_a_leg_leaves(known_legs: Sequence[str] = ()) -> None:
     """After a bridge the two phone legs share the room with nobody to close it. Deleting the room
     as soon as either leg hangs up stops the other leg lingering in silence (and the call
-    running long in LiveKit). The agent stays joined, silent, only to do this."""
+    running long in LiveKit). The agent stays joined, silent, only to do this.
+
+    `known_legs` are the identities of phone legs seen in the room before this watch started."""
     ctx = get_job_context()
     tasks: set[asyncio.Future] = set()  # keeps the task alive until it finishes
 
-    def on_left(participant: rtc.RemoteParticipant) -> None:
-        if participant.kind != rtc.ParticipantKind.PARTICIPANT_KIND_SIP:
-            return
-        logger.info("bridged call: %s hung up; ending the room", participant.identity)
+    def end_room(why: str) -> None:
+        logger.info("bridged call: %s; ending the room", why)
         task = asyncio.ensure_future(ctx.delete_room())
         tasks.add(task)
         task.add_done_callback(tasks.discard)
 
+    def on_left(participant: rtc.RemoteParticipant) -> None:
+        if participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP:
+            end_room(f"{participant.identity} hung up")
+
     ctx.room.on("participant_disconnected", on_left)
+
+    # A leg that hung up before this watch started (the caller giving up while the office rang,
+    # or while the extension was being keyed) raised its event with nobody listening, and the
+    # other leg would sit in an empty call. Only legs known to have been in the room count: a leg
+    # that has not shown up yet is not a leg that left. Nothing awaits between the registration
+    # above and this check, so no hang-up can fall in between.
+    gone = [
+        identity
+        for identity in known_legs
+        if identity not in ctx.room.remote_participants
+    ]
+    if gone:
+        end_room(f"{gone[0]} had already left")
+
+
+async def _wait_until_visible(identity: str, seconds: float) -> bool:
+    """True once this participant is in the agent's view of the room, False if it never shows up."""
+    ctx = get_job_context()
+    deadline = asyncio.get_running_loop().time() + seconds
+    while identity not in ctx.room.remote_participants:
+        if asyncio.get_running_loop().time() >= deadline:
+            return False
+        await asyncio.sleep(0.1)
+    return True
 
 
 async def _wait_for_tones(identity: str, seconds: float) -> None:
@@ -140,7 +175,7 @@ async def _refer(
         logger.exception("blind transfer to %s failed", uri)
         return TransferResult(False, reason=type(error).__name__)
     logger.info("blind transfer: handed the caller to %s", uri)
-    return TransferResult(True)
+    return TransferResult(True, blind=True)
 
 
 async def _bridge(
@@ -181,11 +216,16 @@ async def _bridge(
         logger.exception("transfer to %s failed", target)
         return TransferResult(False, reason=type(error).__name__)
 
+    # Remember who was in the room, so a hang-up during the wait below is not missed. The caller
+    # was there before the dial; the transfer leg counts only once it has actually been seen.
+    known_legs = [caller.identity]
+    if await _wait_until_visible(identity, LEG_VISIBLE_SECONDS):
+        known_legs.append(identity)
     if tones:
         pause = tones.count("w") / HALF_SECOND_PAUSES_PER_SECOND
         await _wait_for_tones(identity, pause + TONES_GRACE_SECONDS)
     logger.info("bridge transfer: transferred the caller to %s (%s)", target, number)
-    _end_room_when_a_leg_leaves()
+    _end_room_when_a_leg_leaves(known_legs)
     return TransferResult(True, bridged=True)
 
 
@@ -202,6 +242,27 @@ async def transfer_call(ds: Dataset, target: Target) -> TransferResult:
     if transfer_mode(ds, target) == "blind":
         return await _refer(ds, target, caller)
     return await _bridge(ds, target, caller)
+
+
+async def end_room() -> None:
+    """Delete the room right after a blind transfer has been accepted.
+
+    The REFER has handed the caller to the destination and LiveKit is out of the call, so nothing
+    is left in the room but the agent. Without this the room lingers (and bills) until the agent's
+    job winds down, which took about 20 s on live calls. Only call it once the transfer request has
+    returned without error: deleting earlier would hang up the caller. The room may already be
+    gone, so a failure is logged and never raised.
+    """
+    ctx = get_job_context()
+    if ctx is None:
+        return
+    try:
+        await ctx.delete_room()
+        logger.info("blind transfer: room %s deleted", ctx.room.name)
+    except Exception:
+        logger.warning(
+            "could not delete the room after a blind transfer", exc_info=True
+        )
 
 
 async def hang_up() -> None:

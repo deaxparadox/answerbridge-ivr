@@ -610,6 +610,12 @@ aliases(
     "LIHEAP",
     "PIPP",
     "Percentage of Income Payment Plan",
+    # How speech recognition tends to write LIHEAP and PIPP when a caller says them.
+    "Lie Heap",
+    "Lye Heap",
+    "Lie Heep",
+    "Pip",
+    "Pippa",
 )
 br(
     "Utility Assistance",
@@ -762,6 +768,25 @@ SETTINGS = {
         "I'm sorry, I wasn't able to help with that request. Let me connect you with "
         "a team member.",
         "PENDING CLIENT: spoken when escalating to a human",
+    ),
+    "keyword_reprompt_message": (
+        "I can help with many things right here. Please say a keyword, such as utility assistance.",
+        "Client call 3 (2026-11-23): first push when a caller asks for a human or isn't understood; "
+        "wording is ours, confirm with the client",
+    ),
+    "keyword_reprompt_message_2": (
+        "I can help with utility assistance, weatherization, rental assistance, housing, food and "
+        "applications. Please tell me which one you need, or say what you need in a few words.",
+        "Second push (see keyword_reprompt_message); wording is ours, confirm with the client",
+    ),
+    "directory_reprompt_message": (
+        "Please say the staff's first name and/or last name in order to transfer to the right person.",
+        "Client's exact wording (call 3, 2026-11-23). Repeated, never a human, when a name is not found",
+    ),
+    "human_reprompt_limit": (
+        2,
+        "How many times a caller who asks for a human or isn't understood is asked for a keyword "
+        "before being transferred to the human fallback number",
     ),
     "transfer_failed_message": (
         "I'm sorry, I wasn't able to complete that transfer. Please visit "

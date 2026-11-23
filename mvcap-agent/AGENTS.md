@@ -2,6 +2,10 @@
 
 This is a LiveKit Agents project. LiveKit Agents is a Python SDK for building voice AI agents. This starter is designed to run in LiveKit Cloud. See @README.md for more about the rest of the LiveKit ecosystem.
 
+## Production office hours (always check)
+
+The production `office_hours` setting must be Mon-Fri 08:00-17:00. It has been left open after testing before. At the start of every session, and before finishing one that touched settings, calls or deploys, read it (the command is in `context.md` section 14.6). If it differs, warn the user every time until it is restored. Never change it unless asked.
+
 ## Tooling
 
 This Python project uses the `uv` package manager.
