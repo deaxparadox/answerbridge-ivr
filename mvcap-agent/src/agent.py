@@ -12,6 +12,7 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     ConversationItemAddedEvent,
+    ErrorEvent,
     JobContext,
     RunContext,
     STTContextOptions,
@@ -26,7 +27,7 @@ from livekit.agents import (
 from livekit.plugins import ai_coustics, elevenlabs, google
 
 import people
-from calllog import CallLog
+from calllog import CallLog, transcript_from_history
 from dataset import Dataset, Target
 from hours import office_status
 from rules import Outcome, resolve, rule_index
@@ -82,20 +83,27 @@ def build_llm():
 
 
 def build_tts():
-    gemini = None
-    if os.environ.get("GOOGLE_API_KEY"):
-        gemini = google.beta.GeminiTTS(
-            model=TTS_MODEL, voice_name=TTS_VOICE, instructions=TTS_STYLE
-        )
+    """The voice, with fallbacks: ElevenLabs, then Gemini, then LiveKit Inference.
+
+    Each can run out (ElevenLabs credits, Gemini's daily request limit) in the middle of the day, and
+    on 2026-11-23 both did, which left every call silent. LiveKit Inference needs no key of our own,
+    so it is always the last voice and a caller is never left with no voice at all."""
+    voices = []
     if os.environ.get("ELEVEN_API_KEY") and os.environ.get("ELEVEN_VOICE_ID"):
-        eleven = elevenlabs.TTS(
-            voice_id=os.environ["ELEVEN_VOICE_ID"], model=ELEVEN_MODEL
+        voices.append(
+            elevenlabs.TTS(voice_id=os.environ["ELEVEN_VOICE_ID"], model=ELEVEN_MODEL)
         )
-        # If ElevenLabs fails mid-call the caller hears Erinome instead of silence.
-        return tts.FallbackAdapter([eleven, gemini] if gemini else [eleven])
-    if gemini:
-        return gemini
-    return inference.TTS(model=INFERENCE_TTS, voice=INFERENCE_VOICE)
+    if os.environ.get("GOOGLE_API_KEY"):
+        voices.append(
+            google.beta.GeminiTTS(
+                model=TTS_MODEL, voice_name=TTS_VOICE, instructions=TTS_STYLE
+            )
+        )
+    inference_voice = inference.TTS(model=INFERENCE_TTS, voice=INFERENCE_VOICE)
+    if not voices:
+        return inference_voice
+    # One retry per voice, not two: a voice that is out of credit costs the caller seconds per sentence.
+    return tts.FallbackAdapter([*voices, inference_voice], max_retry_per_tts=1)
 
 
 # Used when the settings table does not have the wording yet, so a caller never hears silence.
@@ -243,6 +251,7 @@ class Receptionist(Agent):
     # whether they are in the middle of asking for a staff member by name.
     _reprompts = 0
     _directory_mode = False
+    _voice_failed = False
 
     def __init__(self, ds: Dataset) -> None:
         super().__init__(
@@ -285,6 +294,28 @@ class Receptionist(Agent):
         """After a bridge the agent stays in the room but must stop hearing and answering."""
         if result.bridged:
             self.session.shutdown(drain=False)
+
+    async def voice_failed(self) -> None:
+        """No voice works at all: hand the caller to a person. Nothing is spoken, a transfer needs no voice.
+
+        Without this the caller hears nothing for as long as they stay on the line."""
+        if self._voice_failed:
+            return
+        self._voice_failed = True
+        logger.error("no voice is available; handing the caller to a person")
+        human = self.ds.setting("human_fallback_number")
+        if not human:
+            self._note("transfer_failed")
+            await hang_up()
+            return
+        result = await transfer_call(self.ds, Target("phone", human))
+        if result.ok:
+            self._note("escalated", Target("phone", human))
+            self._stop_listening(result)
+            await self._close_after_blind(result)
+        else:
+            self._note("transfer_failed", Target("phone", human))
+            await hang_up()
 
     async def _close_after_blind(self, result) -> None:
         """A blind transfer leaves nobody but the agent in the room: end it now. The outcome has been
@@ -531,6 +562,27 @@ class Receptionist(Agent):
         await hang_up()
 
 
+# The record of each phone call being handled, by job, so the session-end hook can find it.
+_CALL_LOGS: dict[str, CallLog] = {}
+_background: set[asyncio.Task] = (
+    set()
+)  # keeps fire-and-forget tasks alive until they finish
+
+
+def on_voice_error(
+    receptionist: Receptionist, event: ErrorEvent
+) -> asyncio.Task | None:
+    """When every voice has failed (not just one of them) the caller cannot be spoken to.
+
+    A recoverable error, or any other kind of error, is left to LiveKit's own retries."""
+    if not isinstance(event.error, tts.TTSError) or event.error.recoverable:
+        return None
+    task = asyncio.create_task(receptionist.voice_failed())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    return task
+
+
 async def start_call_log(ctx: JobContext, receptionist: Receptionist) -> None:
     """Start the call record when a phone caller is on the line. Console sessions have no caller."""
     try:
@@ -543,15 +595,47 @@ async def start_call_log(ctx: JobContext, receptionist: Receptionist) -> None:
     log = CallLog(
         caller_id=caller.attributes.get("sip.phoneNumber") or None,
         room_name=ctx.room.name,
+        session_id=ctx.job.room.sid or None,
+        job_id=ctx.job.id,
     )
     receptionist.log = log
-    ctx.add_shutdown_callback(log.save)
+    _CALL_LOGS[ctx.job.id] = log
+
+    async def finish() -> None:
+        await log.save()
+        _CALL_LOGS.pop(ctx.job.id, None)
+
+    ctx.add_shutdown_callback(finish)
+    # In the background: the call must never wait for the database.
+    task = asyncio.create_task(log.start())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def save_session_report(ctx: JobContext) -> None:
+    """Runs when the agent session ends: keep what was said and why the session closed.
+
+    The session report has the conversation and the close reason (the caller left, an error, a
+    redeploy). Saved here as well as when the call really ends, because a bridged transfer closes
+    the agent session at once while the phone legs stay up, and so the transcript is safe early."""
+    log = _CALL_LOGS.get(ctx.job.id)
+    if log is None:
+        return  # no phone caller, so no record (console, tests)
+    try:
+        report = ctx.make_session_report()
+        log.attach_report(
+            report.to_dict(include_chat_history=False, include_events=False),
+            transcript_from_history(report.chat_history.items),
+        )
+    except Exception:
+        logger.exception("could not read the session report")
+    await log.save()
 
 
 server = AgentServer()
 
 
-@server.rtc_session(agent_name="mvcap-agent")
+@server.rtc_session(agent_name="mvcap-agent", on_session_end=save_session_report)
 async def my_agent(ctx: JobContext):
     ctx.log_context_fields = {"room": ctx.room.name}
 
@@ -580,6 +664,11 @@ async def my_agent(ctx: JobContext):
             logger.info("turn metrics role=%s %s", event.item.role, dict(metrics))
 
     receptionist = Receptionist(ds)
+
+    @session.on("error")
+    def _on_session_error(event: ErrorEvent) -> None:
+        on_voice_error(receptionist, event)
+
     await session.start(
         agent=receptionist,
         room=ctx.room,
