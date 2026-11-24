@@ -12,6 +12,7 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     ConversationItemAddedEvent,
+    ErrorEvent,
     JobContext,
     RunContext,
     STTContextOptions,
@@ -26,7 +27,7 @@ from livekit.agents import (
 from livekit.plugins import ai_coustics, elevenlabs, google
 
 import people
-from calllog import CallLog
+from calllog import CallLog, transcript_from_history
 from dataset import Dataset, Target
 from hours import office_status
 from rules import Outcome, resolve, rule_index
@@ -82,28 +83,46 @@ def build_llm():
 
 
 def build_tts():
-    gemini = None
-    if os.environ.get("GOOGLE_API_KEY"):
-        gemini = google.beta.GeminiTTS(
-            model=TTS_MODEL, voice_name=TTS_VOICE, instructions=TTS_STYLE
-        )
+    """The voice, with fallbacks: ElevenLabs, then Gemini, then LiveKit Inference.
+
+    Each can run out (ElevenLabs credits, Gemini's daily request limit) in the middle of the day, and
+    on 2026-11-23 both did, which left every call silent. LiveKit Inference needs no key of our own,
+    so it is always the last voice and a caller is never left with no voice at all."""
+    voices = []
     if os.environ.get("ELEVEN_API_KEY") and os.environ.get("ELEVEN_VOICE_ID"):
-        eleven = elevenlabs.TTS(
-            voice_id=os.environ["ELEVEN_VOICE_ID"], model=ELEVEN_MODEL
+        voices.append(
+            elevenlabs.TTS(voice_id=os.environ["ELEVEN_VOICE_ID"], model=ELEVEN_MODEL)
         )
-        # If ElevenLabs fails mid-call the caller hears Erinome instead of silence.
-        return tts.FallbackAdapter([eleven, gemini] if gemini else [eleven])
-    if gemini:
-        return gemini
-    return inference.TTS(model=INFERENCE_TTS, voice=INFERENCE_VOICE)
+    if os.environ.get("GOOGLE_API_KEY"):
+        voices.append(
+            google.beta.GeminiTTS(
+                model=TTS_MODEL, voice_name=TTS_VOICE, instructions=TTS_STYLE
+            )
+        )
+    inference_voice = inference.TTS(model=INFERENCE_TTS, voice=INFERENCE_VOICE)
+    if not voices:
+        return inference_voice
+    # One retry per voice, not two: a voice that is out of credit costs the caller seconds per sentence.
+    return tts.FallbackAdapter([*voices, inference_voice], max_retry_per_tts=1)
 
 
 # Used when the settings table does not have the wording yet, so a caller never hears silence.
-KEYWORD_REPROMPTS = (
-    "I can help with many things right here. Please say a keyword, such as utility assistance.",
-    "I can help with utility assistance, weatherization, rental assistance, housing, food and "
-    "applications. Please tell me which one you need, or say what you need in a few words.",
+KEYWORD_REPROMPT = (
+    "I can help you transfer the call to the correct department. "
+    "Please say a keyword, such as utility assistance."
 )
+# A short opener before each repeat of the keyword sentence, so five repeats do not sound like a
+# recording. The client's sentence itself is never changed. Setting `keyword_reprompt_lead_ins`
+# (a list) replaces these; an empty list turns them off.
+KEYWORD_LEAD_INS = (
+    "I understand.",
+    "I'm happy to help.",
+    "Let's get you to the right place.",
+    "Thanks for bearing with me.",
+    "I want to get this right for you.",
+)
+# Repeats before a caller who keeps asking for a human is transferred.
+KEYWORD_REPROMPT_LIMIT = 5
 DIRECTORY_REPROMPT = "Please say the staff's first name and/or last name in order to transfer to the right person."
 
 STT_KEYTERM_LIMIT = int(
@@ -125,6 +144,14 @@ def build_instructions(ds: Dataset) -> str:
         are often in a hard moment, so be calm, kind, patient and brief. The greeting has already been
         spoken, so do not greet the caller again. This is a voice call: plain spoken sentences, no
         lists or formatting, one question at a time.
+
+        # How you sound
+        You are a warm, unhurried receptionist, not a menu. On the rare occasions you speak yourself
+        (to ask which of several people the caller means, or what else they need), keep it to one
+        short, natural sentence with contractions, in the caller's own words where you can. If they
+        sound worried or upset, acknowledge it first in a few words ("I'm sorry to hear that"). Avoid
+        stiff phrases such as "How may I assist you", "Please hold" or "I am unable to". Do not repeat
+        a phrase you already used. Never add to, rephrase or comment on what a tool has just spoken.
 
         # How you work
         Your job is to work out what the caller needs and call the right tool. The tools speak the
@@ -149,15 +176,22 @@ def build_instructions(ds: Dataset) -> str:
         - After a tool speaks, do not repeat, summarize or add to what it said. If it reports that the
           call was transferred or ended, say nothing more.
         - If a tool says the message was spoken and the call continues, ask what else the caller needs.
-        - Your goal is to solve the caller's request yourself. Callers often describe a need in
-          everyday words (a shut-off notice, can't pay the electric or gas bill, no heat, behind on rent,
-          need food): match it to the closest keyword and call handle_request. Treat PIPP, HEAP and
-          LIHEAP as utility assistance. Only if no keyword plausibly fits, you can't tell what they need,
-          or they ask for a human, an agent or an operator, call escalate_to_human. Do not list services
-          or ask your own clarifying question: that tool pushes the caller to say what they need,
-          twice, in its own words. If it did, stay silent, wait, and treat their next words as a new
-          request. It only transfers to a person after that has been tried. Never guess a keyword that
-          clearly does not fit.
+        - Your goal is to route every caller to the right department yourself. Callers often describe
+          a need in everyday words (a shut-off notice, can't pay the electric or gas bill, no heat,
+          behind on rent, need food): match it to the closest keyword and call handle_request. Treat
+          PIPP, HEAP and LIHEAP as utility assistance.
+        - Asking for a human, a live agent, an operator or a representative is not an answer: callers
+          say it to skip you. Never offer a person and never say a person is available. Just call
+          escalate_to_human. It repeats the same request for a keyword, as many times as the caller
+          keeps asking, and only after that hands the call to a person. After it speaks, stay silent,
+          wait, and treat the caller's next words as a new request: if they name a need, call
+          handle_request.
+        - Do not bring up that you are automated. But if a caller sincerely asks whether they are
+          speaking to a real person or an AI, tell them honestly and briefly that you are an automated
+          assistant, then carry on helping them.
+        - Call escalate_to_human the same way when no keyword plausibly fits or you can't tell what
+          the caller needs. Do not list services or ask your own clarifying question. Never guess a
+          keyword that clearly does not fit.
         - When the caller says they're finished or says goodbye, call end_call, which says goodbye itself.
 
         # Rules you must never break
@@ -217,6 +251,7 @@ class Receptionist(Agent):
     # whether they are in the middle of asking for a staff member by name.
     _reprompts = 0
     _directory_mode = False
+    _voice_failed = False
 
     def __init__(self, ds: Dataset) -> None:
         super().__init__(
@@ -259,6 +294,28 @@ class Receptionist(Agent):
         """After a bridge the agent stays in the room but must stop hearing and answering."""
         if result.bridged:
             self.session.shutdown(drain=False)
+
+    async def voice_failed(self) -> None:
+        """No voice works at all: hand the caller to a person. Nothing is spoken, a transfer needs no voice.
+
+        Without this the caller hears nothing for as long as they stay on the line."""
+        if self._voice_failed:
+            return
+        self._voice_failed = True
+        logger.error("no voice is available; handing the caller to a person")
+        human = self.ds.setting("human_fallback_number")
+        if not human:
+            self._note("transfer_failed")
+            await hang_up()
+            return
+        result = await transfer_call(self.ds, Target("phone", human))
+        if result.ok:
+            self._note("escalated", Target("phone", human))
+            self._stop_listening(result)
+            await self._close_after_blind(result)
+        else:
+            self._note("transfer_failed", Target("phone", human))
+            await hang_up()
 
     async def _close_after_blind(self, result) -> None:
         """A blind transfer leaves nobody but the agent in the room: end it now. The outcome has been
@@ -426,7 +483,9 @@ class Receptionist(Agent):
         if self._confirming != person.id or not self._replied:
             self._confirming, self._replied = person.id, False
             title = f", {person.title}" if person.title else ""
-            await self._say([f"Do you want to connect with {person.display}{title}?"])
+            await self._say(
+                [f"Would you like me to connect you with {person.display}{title}?"]
+            )
             return None
         self._confirming = None
         if self.log:
@@ -441,11 +500,21 @@ class Receptionist(Agent):
         return None
 
     def _keyword_reprompt(self, attempt: int) -> str:
-        """The wording for this push: setting `keyword_reprompt_message` for the first, `..._2` for
-        the second and so on; the last built-in one is reused if there are more pushes than messages."""
-        key = "keyword_reprompt_message" + ("" if attempt == 1 else f"_{attempt}")
-        fallback = KEYWORD_REPROMPTS[min(attempt, len(KEYWORD_REPROMPTS)) - 1]
-        return self.ds.setting(key) or fallback
+        """What to say on this push: a short opener, then the client's sentence.
+
+        The sentence is setting `keyword_reprompt_message` for the first push, `..._2` for the
+        second and so on; a push with no message of its own repeats the last one that is set, so the
+        caller always hears the client's wording, never the built-in text beside it."""
+        sentence = KEYWORD_REPROMPT
+        for number in range(attempt, 0, -1):
+            key = "keyword_reprompt_message" + ("" if number == 1 else f"_{number}")
+            if message := self.ds.setting(key):
+                sentence = message
+                break
+        lead_ins = self.ds.setting("keyword_reprompt_lead_ins", KEYWORD_LEAD_INS)
+        if not lead_ins:
+            return sentence
+        return f"{lead_ins[(attempt - 1) % len(lead_ins)]} {sentence}"
 
     async def _escalate(self) -> None:
         human = self.ds.setting("human_fallback_number")
@@ -460,9 +529,9 @@ class Receptionist(Agent):
 
     @function_tool
     async def escalate_to_human(self, context: RunContext) -> None:
-        """Use when no keyword fits, the request is unclear, or the caller asks for a human. It asks
-        the caller to say a keyword (or a staff name) again before it hands the call to a person, so
-        call it and then wait silently for the caller's reply."""
+        """Use when no keyword fits, the request is unclear, or the caller asks for a human, a live
+        agent or an operator. It repeats the request for a keyword (or a staff name) and only hands the
+        call to a person after the caller has kept asking, so call it and then wait silently."""
         context.disallow_interruptions()
         if self._directory_mode:
             logger.info(
@@ -472,7 +541,7 @@ class Receptionist(Agent):
                 [self.ds.setting("directory_reprompt_message", DIRECTORY_REPROMPT)]
             )
             return None
-        limit = int(self.ds.setting("human_reprompt_limit", len(KEYWORD_REPROMPTS)))
+        limit = int(self.ds.setting("human_reprompt_limit", KEYWORD_REPROMPT_LIMIT))
         if self._reprompts < limit:
             self._reprompts += 1
             logger.info(
@@ -493,6 +562,27 @@ class Receptionist(Agent):
         await hang_up()
 
 
+# The record of each phone call being handled, by job, so the session-end hook can find it.
+_CALL_LOGS: dict[str, CallLog] = {}
+_background: set[asyncio.Task] = (
+    set()
+)  # keeps fire-and-forget tasks alive until they finish
+
+
+def on_voice_error(
+    receptionist: Receptionist, event: ErrorEvent
+) -> asyncio.Task | None:
+    """When every voice has failed (not just one of them) the caller cannot be spoken to.
+
+    A recoverable error, or any other kind of error, is left to LiveKit's own retries."""
+    if not isinstance(event.error, tts.TTSError) or event.error.recoverable:
+        return None
+    task = asyncio.create_task(receptionist.voice_failed())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    return task
+
+
 async def start_call_log(ctx: JobContext, receptionist: Receptionist) -> None:
     """Start the call record when a phone caller is on the line. Console sessions have no caller."""
     try:
@@ -505,15 +595,47 @@ async def start_call_log(ctx: JobContext, receptionist: Receptionist) -> None:
     log = CallLog(
         caller_id=caller.attributes.get("sip.phoneNumber") or None,
         room_name=ctx.room.name,
+        session_id=ctx.job.room.sid or None,
+        job_id=ctx.job.id,
     )
     receptionist.log = log
-    ctx.add_shutdown_callback(log.save)
+    _CALL_LOGS[ctx.job.id] = log
+
+    async def finish() -> None:
+        await log.save()
+        _CALL_LOGS.pop(ctx.job.id, None)
+
+    ctx.add_shutdown_callback(finish)
+    # In the background: the call must never wait for the database.
+    task = asyncio.create_task(log.start())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def save_session_report(ctx: JobContext) -> None:
+    """Runs when the agent session ends: keep what was said and why the session closed.
+
+    The session report has the conversation and the close reason (the caller left, an error, a
+    redeploy). Saved here as well as when the call really ends, because a bridged transfer closes
+    the agent session at once while the phone legs stay up, and so the transcript is safe early."""
+    log = _CALL_LOGS.get(ctx.job.id)
+    if log is None:
+        return  # no phone caller, so no record (console, tests)
+    try:
+        report = ctx.make_session_report()
+        log.attach_report(
+            report.to_dict(include_chat_history=False, include_events=False),
+            transcript_from_history(report.chat_history.items),
+        )
+    except Exception:
+        logger.exception("could not read the session report")
+    await log.save()
 
 
 server = AgentServer()
 
 
-@server.rtc_session(agent_name="mvcap-agent")
+@server.rtc_session(agent_name="mvcap-agent", on_session_end=save_session_report)
 async def my_agent(ctx: JobContext):
     ctx.log_context_fields = {"room": ctx.room.name}
 
@@ -542,6 +664,11 @@ async def my_agent(ctx: JobContext):
             logger.info("turn metrics role=%s %s", event.item.role, dict(metrics))
 
     receptionist = Receptionist(ds)
+
+    @session.on("error")
+    def _on_session_error(event: ErrorEvent) -> None:
+        on_voice_error(receptionist, event)
+
     await session.start(
         agent=receptionist,
         room=ctx.room,
