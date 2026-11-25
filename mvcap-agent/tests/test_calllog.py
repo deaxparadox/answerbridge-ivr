@@ -15,7 +15,7 @@ START = datetime(2026, 11, 17, 9, 0, 0, tzinfo=UTC)
 COLUMNS = {
     "session_id", "job_id", "started_at", "ended_at", "duration_seconds", "caller_id",
     "request_type", "keywords", "people", "outcome", "transfer_target", "room_name",
-    "close_reason", "user_turns", "transcript", "errors",
+    "close_reason", "user_turns", "transcript", "errors", "tts_chars_cached", "tts_chars_live",
 }  # fmt: skip
 
 
@@ -90,7 +90,14 @@ def test_a_finished_row_has_only_columns_the_table_has_and_never_the_clients_rev
 def test_a_row_written_before_the_report_leaves_the_report_columns_alone():
     """So an early write can never blank a transcript that a later or earlier write stored."""
     row = make().row()
-    assert not {"close_reason", "user_turns", "transcript", "errors"} & set(row)
+    assert not {
+        "close_reason",
+        "user_turns",
+        "transcript",
+        "errors",
+        "tts_chars_cached",
+        "tts_chars_live",
+    } & set(row)
 
 
 def test_the_start_row_is_in_progress_and_has_no_review_columns():

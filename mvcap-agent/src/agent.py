@@ -26,7 +26,9 @@ from livekit.agents import (
 )
 from livekit.plugins import ai_coustics, elevenlabs, google
 
+import alerts
 import people
+import ttscache
 from calllog import CallLog, transcript_from_history
 from dataset import Dataset, Target
 from hours import office_status
@@ -75,6 +77,7 @@ def build_llm():
         model=LLM_MODEL,
         **({"thinking_config": thinking} if thinking else {}),
     )
+    alerts.watch(primary, "gemini", "the AI model", alerts.gemini_probe(LLM_MODEL))
     # The client's Gemini key can time out or run out of credit mid-call; fall back to Inference.
     return llm.FallbackAdapter(
         [primary, inference.LLM(model=INFERENCE_LLM)],
@@ -90,15 +93,24 @@ def build_tts():
     so it is always the last voice and a caller is never left with no voice at all."""
     voices = []
     if os.environ.get("ELEVEN_API_KEY") and os.environ.get("ELEVEN_VOICE_ID"):
-        voices.append(
-            elevenlabs.TTS(voice_id=os.environ["ELEVEN_VOICE_ID"], model=ELEVEN_MODEL)
+        voice = elevenlabs.TTS(
+            voice_id=os.environ["ELEVEN_VOICE_ID"], model=ELEVEN_MODEL
         )
+        alerts.watch(
+            voice,
+            "elevenlabs",
+            "the voice",
+            alerts.elevenlabs_probe(os.environ["ELEVEN_VOICE_ID"], ELEVEN_MODEL),
+        )
+        voices.append(voice)
     if os.environ.get("GOOGLE_API_KEY"):
-        voices.append(
-            google.beta.GeminiTTS(
-                model=TTS_MODEL, voice_name=TTS_VOICE, instructions=TTS_STYLE
-            )
+        backup = google.beta.GeminiTTS(
+            model=TTS_MODEL, voice_name=TTS_VOICE, instructions=TTS_STYLE
         )
+        alerts.watch(
+            backup, "gemini", "the backup voice", alerts.gemini_probe(LLM_MODEL)
+        )
+        voices.append(backup)
     inference_voice = inference.TTS(model=INFERENCE_TTS, voice=INFERENCE_VOICE)
     if not voices:
         return inference_voice
@@ -247,6 +259,9 @@ def stt_keyterms(ds: Dataset) -> list[str]:
 
 class Receptionist(Agent):
     log: CallLog | None = None  # set per call; None in the console
+    cache: ttscache.TtsCache | None = (
+        None  # cached audio for fixed lines; None when switched off
+    )
     # How many times the caller has been asked for a keyword instead of being sent to a person, and
     # whether they are in the middle of asking for a staff member by name.
     _reprompts = 0
@@ -272,7 +287,7 @@ class Receptionist(Agent):
     async def _say(self, parts: list[str]) -> None:
         text = " ".join(p for p in parts if p)
         if text:
-            await self.session.say(speakable(text), allow_interruptions=False)
+            await ttscache.say(self.session, self.cache, speakable(text), self.log)
 
     def _note(self, outcome: str, target: Target | None = None) -> None:
         if self.log:
@@ -640,6 +655,18 @@ async def my_agent(ctx: JobContext):
     ctx.log_context_fields = {"room": ctx.room.name}
 
     ds = await load_dataset()
+    alerts.configure(ds.setting("alert_email_to"), ctx.room.name)
+    alerts.request_test(ds.setting("alert_test"))
+
+    # Fixed lines come from stored audio when `tts_cache_enabled` is on, so ElevenLabs is not paid for
+    # them on every call. The first two lines of a call are fetched while the session starts.
+    cache = (
+        ttscache.build_cache(ELEVEN_MODEL)
+        if ttscache.enabled(ds.setting("tts_cache_enabled"))
+        else None
+    )
+    if cache:
+        cache.warm([ds.setting("greeting"), ds.setting("closed_message")])
 
     session = AgentSession(
         stt=inference.STT(model=STT_MODEL, language="en"),
@@ -664,6 +691,7 @@ async def my_agent(ctx: JobContext):
             logger.info("turn metrics role=%s %s", event.item.role, dict(metrics))
 
     receptionist = Receptionist(ds)
+    receptionist.cache = cache
 
     @session.on("error")
     def _on_session_error(event: ErrorEvent) -> None:
@@ -689,13 +717,13 @@ async def my_agent(ctx: JobContext):
     status = office_status(ds)
     if receptionist.log and not status.open and closed_message:
         logger.info("office closed (%s); playing the closed message", status.reason)
-        await session.say(closed_message, allow_interruptions=False)
+        await ttscache.say(session, cache, closed_message, receptionist.log)
         receptionist._note("ended")
         await hang_up()
         return
 
     # The greeting is the client's exact wording, so it is spoken, not generated.
-    await session.say(ds.setting("greeting"), allow_interruptions=False)
+    await ttscache.say(session, cache, ds.setting("greeting"), receptionist.log)
 
 
 if __name__ == "__main__":

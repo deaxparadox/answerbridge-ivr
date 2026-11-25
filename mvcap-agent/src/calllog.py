@@ -106,6 +106,10 @@ class CallLog:
     user_turns: int | None = None
     transcript: list[dict] | None = None
     errors: dict | None = None
+    tts_chars_cached: int = (
+        0  # characters played from stored audio instead of synthesized
+    )
+    tts_chars_live: int | None = None
 
     @property
     def key(self) -> str:
@@ -136,6 +140,9 @@ class CallLog:
         self.user_turns = report.get("user_turns")
         self.errors = report.get("errors")
         self.transcript = transcript
+        # Everything the agent said that was not played from the cache was synthesized (and paid for).
+        spoken = sum(len(e["text"]) for e in transcript if e.get("role") == "assistant")
+        self.tts_chars_live = max(0, spoken - self.tts_chars_cached)
 
     def row(self, ended_at: datetime | None = None) -> dict:
         ended_at = ended_at or datetime.now(UTC)
@@ -167,6 +174,8 @@ class CallLog:
                 user_turns=self.user_turns,
                 transcript=self.transcript,
                 errors=self.errors,
+                tts_chars_cached=self.tts_chars_cached,
+                tts_chars_live=self.tts_chars_live,
             )
         return row
 
