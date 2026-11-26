@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from dataset import Dataset, Target, norm
 
 MATCH_CUTOFF = 0.8
+SOUND_ALIKE = 0.82  # a word that only sounds like a name ("Don" for Dawn) scores below any real spelling match
+LAST_NAME_ONLY = 0.7  # a last name matched while the first name did not
+MIN_SOUND_LENGTH = 3
 EXACT = 0.99  # a score at or above this means every word matched a name as spoken
 _FILLER = {
     "mr",
@@ -72,8 +75,51 @@ def _person(row: dict, index: int, score: float = 1.0) -> Person:
     return Person(pid, display, row.get("title") or "", None, "no_extension", score)
 
 
-def _score(query: list[str], row: dict) -> float:
-    names = set(
+_SOUNDEX = {
+    c: d
+    for d, letters in {
+        "1": "bfpv",
+        "2": "cgjkqsxz",
+        "3": "dt",
+        "4": "l",
+        "5": "mn",
+        "6": "r",
+    }.items()
+    for c in letters
+}
+
+
+def soundex(word: str) -> str:
+    """How a word sounds, as a letter and three digits: "Don" and "Dawn" are both D500."""
+    letters = [c for c in word.lower() if c.isalpha()]
+    if not letters:
+        return ""
+    code, last = letters[0].upper(), _SOUNDEX.get(letters[0], "")
+    for c in letters[1:]:
+        digit = _SOUNDEX.get(c, "")
+        if digit and digit != last:
+            code += digit
+        if c not in "hw":  # h and w do not separate two letters with the same sound
+            last = digit
+    return (code + "000")[:4]
+
+
+def _word_score(word: str, names: set[str]) -> float:
+    """How well one spoken word matches any of a person's names, 0 when it does not."""
+    best = max(
+        (difflib.SequenceMatcher(None, word, n).ratio() for n in names), default=0.0
+    )
+    if best >= MATCH_CUTOFF:
+        return best
+    if len(word) >= MIN_SOUND_LENGTH and any(
+        len(n) >= MIN_SOUND_LENGTH and soundex(word) == soundex(n) for n in names
+    ):
+        return SOUND_ALIKE
+    return 0.0
+
+
+def _names(row: dict) -> set[str]:
+    return set(
         _tokens(
             " ".join(
                 filter(
@@ -87,15 +133,25 @@ def _score(query: list[str], row: dict) -> float:
             )
         )
     )
+
+
+def _score(query: list[str], row: dict) -> float:
+    names = _names(row)
     total = 0.0
     for word in query:
-        best = max(
-            (difflib.SequenceMatcher(None, word, n).ratio() for n in names), default=0.0
-        )
-        if best < MATCH_CUTOFF:
+        best = _word_score(word, names)
+        if not best:
             return 0.0  # every word the caller said has to match something
         total += best
     return total / len(query)
+
+
+def _last_name_score(query: list[str], row: dict) -> float:
+    """For a caller whose first name was misheard or is not on file: the last name alone, spelled right."""
+    last = _tokens(row["last_name"])
+    if not last or last[-1] not in query:
+        return 0.0
+    return LAST_NAME_ONLY
 
 
 def search(ds: Dataset, name: str, limit: int = 5) -> list[Person]:
@@ -104,6 +160,12 @@ def search(ds: Dataset, name: str, limit: int = 5) -> list[Person]:
         return []
     scored = [(_score(query, row), i, row) for i, row in enumerate(ds.directory)]
     scored = sorted((s for s in scored if s[0] > 0), key=lambda s: -s[0])
+    if not scored and len(query) > 1:
+        # Only ever a guess: the caller confirms the person by name before any transfer.
+        scored = [
+            (_last_name_score(query, row), i, row) for i, row in enumerate(ds.directory)
+        ]
+        scored = [s for s in scored if s[0] > 0]
     if not scored:
         return []
     best = scored[0][0]

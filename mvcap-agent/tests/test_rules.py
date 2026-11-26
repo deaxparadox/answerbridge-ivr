@@ -388,3 +388,25 @@ def test_close_names_for_different_rules_are_not_guessed(ds):
 def test_exact_keyword_is_never_overridden_by_fuzzy_matching(ds):
     assert resolve(ds, "PIPP").rule == "Utility Assistance"
     assert resolve(ds, "PRC").rule == "Prevention, Retention and Contingency"
+
+
+def test_directory_misspoken_names_find_the_closest_person():
+    """Real misses from 2026-11-25: speech recognition heard "Don" for Dawn and "Sealy" for Seeley."""
+    ds = load_snapshot()
+    assert [p.display for p in people.search(ds, "Don Drake")] == ["Dawn Drake"]
+    assert [p.display for p in people.search(ds, "Sarah Sealy")] == ["Sara Seeley"]
+    assert all(p.score < people.EXACT for p in people.search(ds, "Don Drake"))
+
+
+def test_directory_last_name_alone_is_only_a_guess():
+    ds = load_snapshot()
+    [guess] = people.search(ds, "Brittany Jackson")
+    assert guess.display == "Sherry Jackson" and guess.score < people.EXACT
+    assert people.search(ds, "front desk") == []
+    assert people.search(ds, "customer service") == []
+
+
+def test_soundex():
+    assert people.soundex("Don") == people.soundex("Dawn") == "D500"
+    assert people.soundex("Sealy") == people.soundex("Seeley")
+    assert people.soundex("") == ""

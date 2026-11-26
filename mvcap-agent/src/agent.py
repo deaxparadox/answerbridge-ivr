@@ -27,6 +27,7 @@ from livekit.agents import (
 from livekit.plugins import ai_coustics, elevenlabs, google
 
 import alerts
+import idle
 import people
 import ttscache
 from calllog import CallLog, transcript_from_history
@@ -331,6 +332,16 @@ class Receptionist(Agent):
         else:
             self._note("transfer_failed", Target("phone", human))
             await hang_up()
+
+    async def ask_if_there(self) -> None:
+        """The caller has been silent: ask once whether they are still on the line."""
+        await self._say([self.ds.setting("idle_prompt_message", idle.PROMPT)])
+
+    async def hang_up_on_silence(self) -> None:
+        """The caller did not answer: say goodbye and end the call."""
+        await self._say([self.ds.setting("goodbye_message", "")])
+        self._note("ended")
+        await hang_up()
 
     async def _close_after_blind(self, result) -> None:
         """A blind transfer leaves nobody but the agent in the room: end it now. The outcome has been
@@ -724,6 +735,22 @@ async def my_agent(ctx: JobContext):
 
     # The greeting is the client's exact wording, so it is spoken, not generated.
     await ttscache.say(session, cache, ds.setting("greeting"), receptionist.log)
+
+    # A phone caller who goes silent is asked once if they are there, then the call ends.
+    if receptionist.log and idle.enabled(ds.setting("idle_hangup_enabled")):
+        watch = idle.IdleWatch(
+            session,
+            receptionist.ask_if_there,
+            receptionist.hang_up_on_silence,
+            prompt_after=idle.seconds(
+                ds.setting("idle_prompt_seconds"), idle.PROMPT_AFTER_SECONDS
+            ),
+            hangup_after=idle.seconds(
+                ds.setting("idle_hangup_seconds"), idle.HANGUP_AFTER_SECONDS
+            ),
+        )
+        watch.start()
+        ctx.add_shutdown_callback(watch.stop)
 
 
 if __name__ == "__main__":

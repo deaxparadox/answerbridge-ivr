@@ -258,3 +258,19 @@ def test_missing_settings_fall_back_to_built_in_wording(bot):
     assert bot.moved == []
     escalate(bot)
     assert bot.moved == [human(bot)]
+
+
+def test_silent_caller_is_asked_then_told_goodbye_and_the_call_ends(bot, monkeypatch):
+    import agent
+
+    ended = []
+
+    async def hang():
+        ended.append(True)
+
+    monkeypatch.setattr(agent, "hang_up", hang)
+    asyncio.run(bot.ask_if_there())
+    asyncio.run(bot.hang_up_on_silence())
+    assert bot.said[0] == "Are you still there?"
+    assert bot.said[1] == bot.ds.setting("goodbye_message", "")
+    assert ended == [True]
