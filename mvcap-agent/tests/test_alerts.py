@@ -560,3 +560,19 @@ def test_a_test_email_never_touches_the_real_alert_state(mail, monkeypatch):
     monkeypatch.setattr(alerts, "get_supabase", lambda: FakeSettings("gemini"))
     run(alerts.send_test("gemini"))
     assert mail.db.rows["gemini"]["status"] == "ok"
+
+
+def test_a_gemini_credit_error_from_the_keyword_helper_sends_the_gemini_alert(
+    monkeypatch,
+):
+    import agent
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "g")
+    detector = agent.build_keyterm_llm()
+    sent = []
+    monkeypatch.setattr(alerts, "_spawn", lambda coro: (coro.close(), sent.append(1)))
+    error = SimpleNamespace(
+        error=Exception("402: your prepayment credits are depleted")
+    )
+    detector.emit("error", error)
+    assert sent

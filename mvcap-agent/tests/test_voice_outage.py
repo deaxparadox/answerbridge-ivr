@@ -178,3 +178,13 @@ def test_other_kinds_of_error_do_not_hand_the_caller_over(monkeypatch, bot):
     assert run_handler(bot, error_event(llm_error)) is None
     assert run_handler(bot, error_event(stt_error)) is None
     assert sent == []
+
+
+def test_keyterm_detection_runs_on_the_clients_own_gemini_key(monkeypatch):
+    """Left to the SDK it runs on LiveKit's Gemma model, billed by LiveKit."""
+    monkeypatch.setenv("GOOGLE_API_KEY", "g")
+    detector = agent.build_keyterm_llm()
+    assert "google" in type(detector).__module__
+    assert detector.model == "gemini-3.5-flash-lite"
+    monkeypatch.delenv("GOOGLE_API_KEY")
+    assert agent.build_keyterm_llm() is None

@@ -51,6 +51,9 @@ LLM_MODEL = os.environ.get("MVCAP_LLM", "gemini-3.5-flash")
 LLM_THINKING = os.environ.get("MVCAP_LLM_THINKING", "MINIMAL")  # empty = model default
 # Gemini rejects request deadlines under 10 s; past this the Inference model answers instead.
 LLM_ATTEMPT_TIMEOUT_SECONDS = 10.0
+# The helper that picks up names and terms during a call for the speech recogniser. Left alone, the SDK runs
+# it on LiveKit's Gemma model (billed by LiveKit); this runs it on the client's own Gemini key instead.
+KEYTERM_LLM = os.environ.get("MVCAP_KEYTERM_LLM", "gemini-3.5-flash-lite")
 STT_MODEL = os.environ.get("MVCAP_STT", "assemblyai/universal-3-6-pro")
 # Primary voice: ElevenLabs on the client's account (about 0.2 s to first audio against about
 # 1 s for Gemini, benchmarked 2026-11-17). Erinome is the fallback and the voice without Eleven keys.
@@ -84,6 +87,18 @@ def build_llm():
         [primary, inference.LLM(model=INFERENCE_LLM)],
         attempt_timeout=LLM_ATTEMPT_TIMEOUT_SECONDS,
     )
+
+
+def build_keyterm_llm():
+    """The model for keyterm detection: Flash Lite on the client's Gemini key, or None (the SDK's own
+    default) when there is no key, as in local development."""
+    if not os.environ.get("GOOGLE_API_KEY"):
+        return None
+    detector = google.LLM(model=KEYTERM_LLM)
+    alerts.watch(
+        detector, "gemini", "the keyword helper", alerts.gemini_probe(KEYTERM_LLM)
+    )
+    return detector
 
 
 def build_tts():
@@ -684,7 +699,7 @@ async def my_agent(ctx: JobContext):
         # Staff names and program acronyms are what speech recognition mishears most.
         stt_context_options=STTContextOptions(
             keyterms=stt_keyterms(ds),
-            keyterm_detection={"enabled": True},
+            keyterm_detection={"enabled": True, "llm": build_keyterm_llm()},
         ),
         tts=build_tts(),
         turn_handling=TurnHandlingOptions(
